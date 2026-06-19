@@ -29,11 +29,16 @@ class CSimpleDirectoryImageCount:
     accepted image extensions ``['.jpg', '.jpeg', '.png', '.webp']`` (case
     insensitive). Returns ``0`` for an empty directory or a path that is not a
     directory; this keeps workflows robust to missing/placeholder paths.
+
+    Outputs:
+    * ``count``    — number of matching image files.
+    * ``directory`` — the input directory path, echoed back so downstream
+      nodes can consume it.
     """
 
     CATEGORY = "csimpletools/workflow"
-    RETURN_TYPES = ("INT",)
-    RETURN_NAMES = ("count",)
+    RETURN_TYPES = ("INT", "STRING")
+    RETURN_NAMES = ("count", "directory")
     FUNCTION = "count"
 
     @classmethod
@@ -59,4 +64,4 @@ class CSimpleDirectoryImageCount:
         return count
 
     def count(self, directory):  # noqa: ANN001, ANN202
-        return (self._count_images(directory),)
+        return (self._count_images(directory), directory)

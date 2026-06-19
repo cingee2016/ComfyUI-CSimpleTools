@@ -1,28 +1,15 @@
-"""Shared pytest fixtures and ComfyUI environment mocking.
+"""Shared pytest fixtures.
 
 The node modules import cleanly without a real ComfyUI runtime (they use
-stringly-typed input names), so we don't strictly need to mock ``comfy`` or the
-top-level ``nodes`` package. We still expose this module as the canonical home
-for fixtures and for any future environment stubs (e.g. if a node starts
-importing ``comfy.utils``).
+stringly-typed input names), so no environment mocking is required. The
+project root is on ``sys.path`` via the ``pythonpath = ["."]`` setting in
+pyproject.toml, which lets ``import csimpletools_nodes`` resolve in tests.
 
-Keeping the fixtures here means every test file can rely on them without
-explicit imports.
+This module is the canonical home for fixtures shared across test files.
 """
-
-import sys
 
 import pytest
 import torch
-
-# ComfyUI ships its own top-level ``nodes`` package. If the real ComfyUI is on
-# ``sys.path`` it would shadow *our* ``nodes`` package. We make the tests robust
-# to that by ensuring the project root stays first on ``sys.path`` (pytest is
-# configured with ``pythonpath = ["."]`` in pyproject.toml, but we belt-and-
-# braces it here too). This is a no-op when ComfyUI is not installed.
-_PROJECT_ROOT = "."
-if sys.path and sys.path[0] != _PROJECT_ROOT:
-    sys.path.insert(0, _PROJECT_ROOT)
 
 
 @pytest.fixture

@@ -17,4 +17,3 @@ from __future__ import annotations
 # module imports cleanly without a real ComfyUI runtime — essential for the
 # offline test suite.
 IMAGE = "IMAGE"
-

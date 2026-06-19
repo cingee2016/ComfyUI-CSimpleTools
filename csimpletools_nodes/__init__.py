@@ -6,11 +6,10 @@ root can expose a single set of tables to ComfyUI.
 
 Nodes are grouped by category:
 
-* ``csimpletools/image``   — image processing nodes (see :mod:`nodes.image_nodes`)
-* ``csimpletools/workflow`` — workflow/utility nodes (see :mod:`nodes.workflow_nodes`)
+* ``csimpletools/workflow`` — workflow/utility nodes (see :mod:`csimpletools_nodes.workflow_nodes`)
 """
 
-from nodes.workflow_nodes import CSimpleDirectoryImageCount
+from csimpletools_nodes.workflow_nodes import CSimpleDirectoryImageCount
 
 NODE_CLASS_MAPPINGS = {
     "CSimpleDirectoryImageCount": CSimpleDirectoryImageCount,

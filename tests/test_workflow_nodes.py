@@ -18,10 +18,10 @@ class TestCSimpleDirectoryImageCount:
         assert self.NODE.CATEGORY == "csimpletools/workflow"
 
     def test_return_types(self):
-        assert self.NODE.RETURN_TYPES == ("INT", "STRING")
+        assert self.NODE.RETURN_TYPES == ("STRING", "INT")
 
     def test_return_names(self):
-        assert self.NODE.RETURN_NAMES == ("count", "directory")
+        assert self.NODE.RETURN_NAMES == ("directory", "count")
 
     def test_function_name(self):
         assert self.NODE.FUNCTION == "count"
@@ -39,36 +39,36 @@ class TestCSimpleDirectoryImageCount:
     # -- behaviour ----------------------------------------------------------
     def test_count_mixed_extensions(self, tmp_path):
         self._make_images(tmp_path, ["a.jpg", "b.JPEG", "c.png", "d.webp", "e.txt", "f.gif"])
-        count, directory = self.NODE().count(str(tmp_path))
+        directory, count = self.NODE().count(str(tmp_path))
         assert count == 4
         assert directory == str(tmp_path)
 
     def test_count_case_insensitive(self, tmp_path):
         self._make_images(tmp_path, ["A.JPG", "B.Png", "C.WebP"])
-        count, directory = self.NODE().count(str(tmp_path))
+        directory, count = self.NODE().count(str(tmp_path))
         assert count == 3
         assert directory == str(tmp_path)
 
     def test_count_empty_directory(self, tmp_path):
-        count, directory = self.NODE().count(str(tmp_path))
+        directory, count = self.NODE().count(str(tmp_path))
         assert count == 0
         assert directory == str(tmp_path)
 
     def test_count_ignores_non_image_files(self, tmp_path):
         self._make_images(tmp_path, ["readme.txt", "data.json", "notes.md"])
-        count, directory = self.NODE().count(str(tmp_path))
+        directory, count = self.NODE().count(str(tmp_path))
         assert count == 0
         assert directory == str(tmp_path)
 
     def test_count_nonexistent_directory_returns_zero(self):
         bad = "/definitely/does/not/exist/xyz123"
-        count, directory = self.NODE().count(bad)
+        directory, count = self.NODE().count(bad)
         assert count == 0
         # the directory input is echoed back even for a path that doesn't exist
         assert directory == bad
 
     def test_count_empty_string_returns_zero(self):
-        count, directory = self.NODE().count("")
+        directory, count = self.NODE().count("")
         assert count == 0
         assert directory == ""
 
@@ -76,7 +76,7 @@ class TestCSimpleDirectoryImageCount:
         # a path that exists but is a file, not a directory
         file_path = tmp_path / "not_a_dir.jpg"
         file_path.write_bytes(b"")
-        count, directory = self.NODE().count(str(file_path))
+        directory, count = self.NODE().count(str(file_path))
         assert count == 0
         assert directory == str(file_path)
 
@@ -87,7 +87,7 @@ class TestCSimpleDirectoryImageCount:
         sub = tmp_path / "sub"
         sub.mkdir()
         self._make_images(sub, ["nested.png", "nested.jpg"])
-        count, directory = self.NODE().count(str(tmp_path))
+        directory, count = self.NODE().count(str(tmp_path))
         assert count == 1
         assert directory == str(tmp_path)
 

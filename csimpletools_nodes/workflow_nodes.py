@@ -31,14 +31,14 @@ class CSimpleDirectoryImageCount:
     directory; this keeps workflows robust to missing/placeholder paths.
 
     Outputs:
-    * ``count``    — number of matching image files.
     * ``directory`` — the input directory path, echoed back so downstream
       nodes can consume it.
+    * ``count``    — number of matching image files.
     """
 
     CATEGORY = "csimpletools/workflow"
-    RETURN_TYPES = ("INT", "STRING")
-    RETURN_NAMES = ("count", "directory")
+    RETURN_TYPES = ("STRING", "INT")
+    RETURN_NAMES = ("directory", "count")
     FUNCTION = "count"
 
     @classmethod
@@ -64,4 +64,4 @@ class CSimpleDirectoryImageCount:
         return count
 
     def count(self, directory):  # noqa: ANN001, ANN202
-        return (self._count_images(directory), directory)
+        return (directory, self._count_images(directory))

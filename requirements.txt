@@ -1,0 +1,8 @@
+# Runtime dependencies required when this plugin is installed into ComfyUI.
+# This is the minimal set needed for the nodes to run; keep it manually maintained
+# and in sync with the [project.dependencies] in pyproject.toml.
+#
+# ComfyUI-Manager reads this file to satisfy the plugin's runtime requirements.
+
+numpy>=1.21
+torch>=1.13

@@ -1,0 +1,25 @@
+# Standalone Ruff configuration.
+# Mirrors the [tool.ruff] section in pyproject.toml so that `uv run ruff ...`
+# behaves identically regardless of which config file is discovered first.
+
+target-version = "py38"
+line-length = 120
+extend-exclude = ["web"]
+
+[lint]
+select = [
+    "E",   # pycodestyle errors
+    "W",   # pycodestyle warnings
+    "F",   # pyflakes
+    "I",   # isort
+    "B",   # flake8-bugbear
+    "UP",  # pyupgrade (respects target-version)
+    "C4",  # flake8-comprehensions
+]
+ignore = [
+    "E501",  # line length handled by the formatter
+]
+
+[lint.per-file-ignores]
+# Test files: relax some rules for fixtures and assertions.
+"tests/*" = ["B008", "B017", "S101"]

@@ -240,6 +240,19 @@ class TestCSimpleFirstExistingDirectory:
     def test_function_name(self):
         assert self.NODE.FUNCTION == "pick"
 
+    def test_is_changed_forces_rerun(self):
+        # The node checks the live filesystem, but ComfyUI caches outputs by a
+        # key built from IS_CHANGED's return value. Without this hook, re-running
+        # with unchanged directory strings would hit the cache and return a stale
+        # (previously-picked) path. NaN != NaN -> key never matches -> the
+        # existence check always runs fresh when execution reaches this node.
+        import math
+
+        value = self.NODE.IS_CHANGED("/a", "/b", "/c", "/d", "/e")
+        assert isinstance(value, float)
+        assert math.isnan(value)
+        assert value != value  # NaN != NaN: cache-invalidation contract
+
     def test_input_types_structure(self):
         required = self.NODE.INPUT_TYPES()["required"]
         assert {"directory1", "directory2", "directory3", "directory4", "directory5"} <= set(required)

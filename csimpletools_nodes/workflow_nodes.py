@@ -152,6 +152,17 @@ class CSimpleFirstExistingDirectory:
     FUNCTION = "pick"
 
     @classmethod
+    def IS_CHANGED(cls, directory1, directory2, directory3, directory4, directory5):  # noqa: ANN001, ANN206
+        # Existence/non-emptiness is checked against the live filesystem at run
+        # time, but ComfyUI caches outputs by a key built from IS_CHANGED's
+        # return value. Without this hook the key is a constant, so re-running
+        # with unchanged directory strings hits the cache and returns a STALE
+        # result (the previously-picked path) instead of re-checking the
+        # filesystem. float("NaN") != float("NaN") -> key never matches -> the
+        # existence check always runs fresh when execution reaches this node.
+        return float("NaN")
+
+    @classmethod
     def INPUT_TYPES(cls):
         return {
             "required": {

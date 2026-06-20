@@ -153,7 +153,7 @@ class CSimpleFirstExistingDirectory:
     NOT_IDEMPOTENT = True  # 双保险：标记节点非幂等，永久禁用缓存
 
     @classmethod
-    def IS_CHANGED(cls, directory1, directory2, directory3, directory4, directory5):  # noqa: ANN001, ANN206
+    def IS_CHANGED(cls, directory1="", directory2="", directory3="", directory4="", directory5=""):  # noqa: ANN001, ANN206
         # Existence/non-emptiness is checked against the live filesystem at run
         # time, but ComfyUI caches outputs by a key built from IS_CHANGED's
         # return value. Without this hook the key is a constant, so re-running
@@ -218,7 +218,7 @@ class CSimpleFirstExistingDirectory:
                 return directory
         return ""
 
-    def pick(self, directory1, directory2, directory3, directory4, directory5):  # noqa: ANN001, ANN202
+    def pick(self, directory1=None, directory2=None, directory3=None, directory4=None, directory5=None):  # noqa: ANN001, ANN202
         return (self._pick_first([directory1, directory2, directory3, directory4, directory5]),)
 
 

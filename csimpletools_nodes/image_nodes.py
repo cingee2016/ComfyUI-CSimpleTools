@@ -73,10 +73,11 @@ class CSimpleImageListSave:
 
     Accepts an image list (like :class:`CSimpleImageListSize`, so
     ``INPUT_IS_LIST`` is set to receive the whole list in one call), a target
-    ``directory``, a ``filename_prefix``, and a ``clean_before_save`` switch.
-    Each image is written as ``{prefix}_{index:04d}.png`` (index starts at 1),
-    creating the directory if it doesn't exist. Returns the number of images
-    saved as ``count``.
+    ``directory``, a ``filename_prefix``, a ``filename_suffix``, and a
+    ``clean_before_save`` switch. Each image is written as
+    ``{prefix}_{index:04d}[_{suffix}].png`` (index starts at 1; the trailing
+    ``_`` is dropped when ``suffix`` is empty), creating the directory if it
+    doesn't exist. Returns the number of images saved as ``count``.
 
     When ``clean_before_save`` is enabled, every existing file directly inside
     ``directory`` is deleted before saving (non-recursively; subdirectories are
@@ -103,12 +104,13 @@ class CSimpleImageListSave:
                 "images": (IMAGE,),
                 "directory": ("STRING", {"default": "", "multiline": False}),
                 "filename_prefix": ("STRING", {"default": "image", "multiline": False}),
+                "filename_suffix": ("STRING", {"default": "", "multiline": False}),
                 "clean_before_save": ("BOOLEAN", {"default": False}),
             },
         }
 
     @classmethod
-    def IS_CHANGED(cls, images, directory, filename_prefix, clean_before_save):  # noqa: ANN001, ANN206
+    def IS_CHANGED(cls, images, directory, filename_prefix, filename_suffix, clean_before_save):  # noqa: ANN001, ANN206
         # always re-execute (re-save) regardless of cached outputs
         return float("NaN")
 
@@ -180,7 +182,7 @@ class CSimpleImageListSave:
             return value[0] if len(value) > 0 else ""
         return value
 
-    def _save(self, images, directory, filename_prefix, clean_before_save):  # noqa: ANN001, ANN202
+    def _save(self, images, directory, filename_prefix, filename_suffix, clean_before_save):  # noqa: ANN001, ANN202
         """Save images to ``directory`` and return the count written.
 
         ``images`` is kept as a list (the whole point of ``INPUT_IS_LIST``); the
@@ -192,6 +194,7 @@ class CSimpleImageListSave:
         """
         directory = self._unwrap(directory)
         filename_prefix = self._unwrap(filename_prefix)
+        filename_suffix = self._unwrap(filename_suffix)
         clean_before_save = self._unwrap(clean_before_save)
         if not directory:
             return 0
@@ -207,18 +210,42 @@ class CSimpleImageListSave:
 
         for idx, tensor in enumerate(frames, start=1):
             pil = self._tensor_to_pil(tensor)
-            filename = f"{filename_prefix}_{idx:04d}.png"
+            filename = _build_filename(filename_prefix, idx, filename_suffix, index_width=4)
             pil.save(os.path.join(directory, filename))
             saved += 1
         return saved
 
-    def save(self, images, directory, filename_prefix, clean_before_save):  # noqa: ANN001, ANN202
-        return (self._save(images, directory, filename_prefix, clean_before_save),)
+    def save(self, images, directory, filename_prefix, filename_suffix, clean_before_save):  # noqa: ANN001, ANN202
+        return (self._save(images, directory, filename_prefix, filename_suffix, clean_before_save),)
 
 
 # Image file extensions loaded by :class:`CSimpleImageListLoad`.
 # Kept lowercased and as a tuple for endswith() checks.
 LOADABLE_IMAGE_EXTENSIONS = (".png", ".jpg", ".jpeg", ".webp", ".bmp", ".gif")
+
+
+def _build_filename(prefix, index, suffix, extension="png", index_width=5):
+    """Build a save filename from parts.
+
+    Yields ``{prefix}_{index:0Nd}_{suffix}.{ext}``; when ``suffix`` is empty the
+    trailing ``_`` is dropped, giving ``{prefix}_{index:0Nd}.{ext}``. Shared by
+    both save nodes so the naming stays consistent.
+    """
+    core = f"{prefix}_{index:0{index_width}d}"
+    if suffix:
+        core = f"{core}_{suffix}"
+    return f"{core}.{extension}"
+
+
+def _unwrap(value):
+    """Return a scalar input as-is, unwrapping a 1-element list/tuple.
+
+    ``INPUT_IS_LIST`` makes ComfyUI pass EVERY input as a list; scalar inputs
+    (directory/prefix/suffix/clean flag) must be unwrapped before use.
+    """
+    if isinstance(value, (list, tuple)):
+        return value[0] if len(value) > 0 else ""
+    return value
 
 
 class CSimpleImageListLoad:
@@ -355,13 +382,15 @@ class CSimpleImageSave:
     * ``image``           — an IMAGE, possibly batched ``[B, H, W, C]``. Each
       frame in the batch is written separately.
     * ``directory``       — target directory (created if missing).
-    * ``filename_prefix`` — file-name prefix.
+    * ``filename_prefix`` — file-name prefix (default ``"image"``).
+    * ``filename_suffix`` — file-name suffix (default ``""``).
 
-    Files are written as ``{prefix}_{index:05d}.png``. The index starts at 1 and
-    is incremented until a name is found that does NOT already exist in the
-    directory — so existing files are never overwritten. Each frame in a batch
-    gets its own unique index. The image is returned unchanged (passthrough) so
-    the node can sit inline in a pipeline.
+    Files are written as ``{prefix}_{index:05d}_{suffix}.png``; when ``suffix``
+    is empty the trailing ``_`` is dropped, giving ``{prefix}_{index:05d}.png``.
+    The index starts at 1 and is incremented until a name is found that does NOT
+    already exist in the directory — so existing files are never overwritten.
+    Each frame in a batch gets its own unique index. The image is returned
+    unchanged (passthrough) so the node can sit inline in a pipeline.
 
     Side-effect node: ``OUTPUT_NODE = True`` (always in the graph) and
     ``IS_CHANGED`` returns ``NaN`` (re-saves every run; existing files are
@@ -380,12 +409,13 @@ class CSimpleImageSave:
             "required": {
                 "image": (IMAGE,),
                 "directory": ("STRING", {"default": "", "multiline": False}),
-                "filename_prefix": ("STRING", {"default": "ComfyUI", "multiline": False}),
+                "filename_prefix": ("STRING", {"default": "image", "multiline": False}),
+                "filename_suffix": ("STRING", {"default": "", "multiline": False}),
             },
         }
 
     @classmethod
-    def IS_CHANGED(cls, image, directory, filename_prefix):  # noqa: ANN001, ANN206
+    def IS_CHANGED(cls, image, directory, filename_prefix, filename_suffix):  # noqa: ANN001, ANN206
         return float("NaN")
 
     def _tensor_to_pil(self, tensor):  # noqa: ANN001, ANN202 - pure seam
@@ -416,21 +446,22 @@ class CSimpleImageSave:
             return [image]
         return []
 
-    def _next_unique_path(self, directory, prefix, start_index=1):  # noqa: ANN001, ANN202
-        """Return the first ``{prefix}_{index:05d}.png`` path in ``directory``
-        that does not already exist, scanning from ``start_index`` upward.
+    def _next_unique_path(self, directory, prefix, suffix, start_index=1):  # noqa: ANN001, ANN202
+        """Return the first ``{prefix}_{index:05d}[_{suffix}].png`` path in
+        ``directory`` that does not already exist, scanning from ``start_index``
+        upward.
 
         Index width is fixed at 5 (ComfyUI SaveImage convention). Gaps are not
         filled — we only ever append, never overwrite.
         """
         index = start_index
         while True:
-            candidate = os.path.join(directory, f"{prefix}_{index:05d}.png")
+            candidate = os.path.join(directory, _build_filename(prefix, index, suffix))
             if not os.path.exists(candidate):
                 return candidate, index
             index += 1
 
-    def _save(self, image, directory, filename_prefix):  # noqa: ANN001, ANN202 - pure seam
+    def _save(self, image, directory, filename_prefix, filename_suffix):  # noqa: ANN001, ANN202
         """Save each frame to ``directory`` with a non-colliding index.
 
         Returns the image unchanged. Creates the directory if missing. No-op
@@ -449,7 +480,7 @@ class CSimpleImageSave:
                 return image
             for frame in frames:
                 pil = self._tensor_to_pil(frame)
-                path, _index = self._next_unique_path(directory, filename_prefix)
+                path, _index = self._next_unique_path(directory, filename_prefix, filename_suffix)
                 try:
                     pil.save(path)
                 except OSError:
@@ -457,5 +488,5 @@ class CSimpleImageSave:
                     pass
         return image
 
-    def save(self, image, directory, filename_prefix):  # noqa: ANN001, ANN202
-        return (self._save(image, directory, filename_prefix),)
+    def save(self, image, directory, filename_prefix, filename_suffix):  # noqa: ANN001, ANN202
+        return (self._save(image, directory, filename_prefix, filename_suffix),)

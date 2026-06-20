@@ -9,16 +9,22 @@ Nodes are grouped by category:
 * ``csimpletools/workflow`` — workflow/utility nodes (see :mod:`csimpletools_nodes.workflow_nodes`)
 """
 
-from csimpletools_nodes.workflow_nodes import CSimpleDirectoryClean, CSimpleDirectoryImageCount
+from csimpletools_nodes.workflow_nodes import (
+    CSimpleDirectoryClean,
+    CSimpleDirectoryImageCount,
+    CSimpleFirstExistingDirectory,
+)
 
 NODE_CLASS_MAPPINGS = {
     "CSimpleDirectoryImageCount": CSimpleDirectoryImageCount,
     "CSimpleDirectoryClean": CSimpleDirectoryClean,
+    "CSimpleFirstExistingDirectory": CSimpleFirstExistingDirectory,
 }
 
 NODE_DISPLAY_NAME_MAPPINGS = {
     "CSimpleDirectoryImageCount": "CSimple Directory Image Count",
     "CSimpleDirectoryClean": "CSimple Directory Clean",
+    "CSimpleFirstExistingDirectory": "CSimple First Existing Directory",
 }
 
 __all__ = ["NODE_CLASS_MAPPINGS", "NODE_DISPLAY_NAME_MAPPINGS"]

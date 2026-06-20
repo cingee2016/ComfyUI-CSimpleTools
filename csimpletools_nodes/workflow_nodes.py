@@ -114,3 +114,48 @@ class CSimpleDirectoryClean:
     def clean(self, directory):  # noqa: ANN001, ANN202
         self._clean_files(directory)
         return (directory,)
+
+
+class CSimpleFirstExistingDirectory:
+    """Pick the first existing, non-empty directory among several candidates.
+
+    Accepts up to three directory paths (``directory1``..``directory3``) and
+    returns the first one — in slot order — that exists, is a directory, and is
+    non-empty (contains at least one entry). Useful for falling back across
+    candidate output/cache folders.
+
+    Outputs:
+    * ``directory`` — the matched path, or an empty string if none qualified.
+    """
+
+    CATEGORY = "csimpletools/workflow"
+    RETURN_TYPES = ("STRING",)
+    RETURN_NAMES = ("directory",)
+    FUNCTION = "pick"
+
+    @classmethod
+    def INPUT_TYPES(cls):
+        return {
+            "required": {
+                "directory1": ("STRING", {"default": "", "multiline": False}),
+                "directory2": ("STRING", {"default": "", "multiline": False}),
+                "directory3": ("STRING", {"default": "", "multiline": False}),
+            },
+        }
+
+    def _is_usable_directory(self, directory):  # noqa: ANN001, ANN202 - pure seam
+        """True iff ``directory`` exists, is a directory, and is non-empty."""
+        if not directory or not os.path.isdir(directory):
+            return False
+        # any() short-circuits on the first entry — no need to scan everything.
+        return any(True for _ in os.scandir(directory))
+
+    def _pick_first(self, directories):  # noqa: ANN001, ANN202 - pure seam
+        """Return the first usable directory in the iterable, else ``""``."""
+        for directory in directories:
+            if directory and self._is_usable_directory(directory):
+                return directory
+        return ""
+
+    def pick(self, directory1, directory2, directory3):  # noqa: ANN001, ANN202
+        return (self._pick_first([directory1, directory2, directory3]),)

@@ -4,12 +4,17 @@ Focuses on:
 * Node contract structure (CATEGORY, RETURN_TYPES, FUNCTION, INPUT_TYPES).
 * Directory image counting behaviour of CSimpleDirectoryImageCount.
 * Directory file clearing behaviour of CSimpleDirectoryClean.
+* First-existing-directory selection of CSimpleFirstExistingDirectory.
 * Parameter validation / robustness for bad paths.
 """
 
 import os
 
-from csimpletools_nodes.workflow_nodes import CSimpleDirectoryClean, CSimpleDirectoryImageCount
+from csimpletools_nodes.workflow_nodes import (
+    CSimpleDirectoryClean,
+    CSimpleDirectoryImageCount,
+    CSimpleFirstExistingDirectory,
+)
 
 
 class TestCSimpleDirectoryImageCount:
@@ -196,5 +201,109 @@ class TestCSimpleDirectoryClean:
 
     def test_clean_returns_tuple(self, tmp_path):
         result = self.NODE().clean(str(tmp_path))
+        assert isinstance(result, tuple)
+        assert len(result) == 1
+
+
+class TestCSimpleFirstExistingDirectory:
+    NODE = CSimpleFirstExistingDirectory
+
+    # -- contract -----------------------------------------------------------
+    def test_category(self):
+        assert self.NODE.CATEGORY == "csimpletools/workflow"
+
+    def test_return_types(self):
+        assert self.NODE.RETURN_TYPES == ("STRING",)
+
+    def test_return_names(self):
+        assert self.NODE.RETURN_NAMES == ("directory",)
+
+    def test_function_name(self):
+        assert self.NODE.FUNCTION == "pick"
+
+    def test_input_types_structure(self):
+        required = self.NODE.INPUT_TYPES()["required"]
+        assert {"directory1", "directory2", "directory3"} <= set(required)
+        for slot in ("directory1", "directory2", "directory3"):
+            assert required[slot][0] == "STRING"
+
+    # -- helpers ------------------------------------------------------------
+    def _non_empty_dir(self, tmp_path, name):
+        d = tmp_path / name
+        d.mkdir()
+        (d / "placeholder.txt").write_bytes(b"")
+        return str(d)
+
+    def _empty_dir(self, tmp_path, name):
+        d = tmp_path / name
+        d.mkdir()
+        return str(d)
+
+    # -- behaviour ----------------------------------------------------------
+    def test_pick_first_when_first_is_usable(self, tmp_path):
+        first = self._non_empty_dir(tmp_path, "first")
+        second = self._non_empty_dir(tmp_path, "second")
+        (result,) = self.NODE().pick(first, second, "")
+        assert result == first
+
+    def test_pick_falls_through_to_second(self, tmp_path):
+        first = "/does/not/exist/aaa"
+        second = self._non_empty_dir(tmp_path, "second")
+        (result,) = self.NODE().pick(first, second, "")
+        assert result == second
+
+    def test_pick_falls_through_to_third(self, tmp_path):
+        first = "/does/not/exist/aaa"
+        second = self._empty_dir(tmp_path, "empty")  # exists but empty -> skipped
+        third = self._non_empty_dir(tmp_path, "third")
+        (result,) = self.NODE().pick(first, second, third)
+        assert result == third
+
+    def test_pick_skips_empty_directories(self, tmp_path):
+        empty1 = self._empty_dir(tmp_path, "e1")
+        empty2 = self._empty_dir(tmp_path, "e2")
+        filled = self._non_empty_dir(tmp_path, "filled")
+        (result,) = self.NODE().pick(empty1, empty2, filled)
+        assert result == filled
+
+    def test_pick_skips_non_directory_paths(self, tmp_path):
+        file_path = tmp_path / "a_file.txt"
+        file_path.write_bytes(b"x")
+        filled = self._non_empty_dir(tmp_path, "filled")
+        (result,) = self.NODE().pick(str(file_path), filled, "")
+        assert result == filled
+
+    def test_pick_returns_empty_when_none_usable(self, tmp_path):
+        (result,) = self.NODE().pick("/no/aaa", "/no/bbb", "/no/ccc")
+        assert result == ""
+
+    def test_pick_all_empty_returns_empty(self, tmp_path):
+        e1 = self._empty_dir(tmp_path, "e1")
+        e2 = self._empty_dir(tmp_path, "e2")
+        e3 = self._empty_dir(tmp_path, "e3")
+        (result,) = self.NODE().pick(e1, e2, e3)
+        assert result == ""
+
+    def test_pick_all_blank_strings(self):
+        (result,) = self.NODE().pick("", "", "")
+        assert result == ""
+
+    def test_pick_empty_string_slot_is_skipped(self, tmp_path):
+        # blank slot 1 should be skipped, slot 2 picked
+        filled = self._non_empty_dir(tmp_path, "filled")
+        (result,) = self.NODE().pick("", filled, "")
+        assert result == filled
+
+    def test_pick_is_usable_directory_helper(self, tmp_path):
+        node = self.NODE()
+        filled = self._non_empty_dir(tmp_path, "filled")
+        empty = self._empty_dir(tmp_path, "empty")
+        assert node._is_usable_directory(filled) is True
+        assert node._is_usable_directory(empty) is False
+        assert node._is_usable_directory("/no/such/path") is False
+        assert node._is_usable_directory("") is False
+
+    def test_pick_returns_tuple(self, tmp_path):
+        result = self.NODE().pick("", "", "")
         assert isinstance(result, tuple)
         assert len(result) == 1

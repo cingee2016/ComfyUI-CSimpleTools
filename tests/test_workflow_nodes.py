@@ -126,6 +126,12 @@ class TestCSimpleDirectoryClean:
         assert "directory" in required
         assert required["directory"][0] == "STRING"
 
+    def test_is_output_node(self):
+        # ComfyUI only runs side-effect leaf nodes whose OUTPUT_NODE is True;
+        # CSimpleDirectoryClean deletes files, so it MUST be marked as one or
+        # it gets pruned from the execution graph and never runs.
+        assert self.NODE.OUTPUT_NODE is True
+
     # -- helpers ------------------------------------------------------------
     def _make_files(self, dir_path, names):
         for name in names:

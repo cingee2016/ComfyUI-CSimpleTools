@@ -77,12 +77,21 @@ class CSimpleDirectoryClean:
     Robustness: if ``directory`` does not exist or is not a directory, nothing
     is deleted and the path is returned unchanged — the node never raises, so a
     bad path can't crash a running workflow.
+
+    This node has destructive side effects, so ``OUTPUT_NODE = True`` is set:
+    ComfyUI only guarantees execution of nodes that are either connected into a
+    chain reaching a real output node OR are themselves marked as outputs.
+    Without this flag, a ``Directory Clean`` node whose ``directory`` output is
+    not consumed downstream would be pruned from the execution graph and its
+    ``clean()`` would silently never run — e.g. only the first of several such
+    nodes firing while the rest get skipped.
     """
 
     CATEGORY = "csimpletools/workflow"
     RETURN_TYPES = ("STRING",)
     RETURN_NAMES = ("directory",)
     FUNCTION = "clean"
+    OUTPUT_NODE = True
 
     @classmethod
     def INPUT_TYPES(cls):

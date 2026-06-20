@@ -330,6 +330,16 @@ function attach(node, cfg) {
   }
   node.__csimpleAttached = true;
 
+  // isVirtualNode on the SET node marks it as a pure frontend source so ComfyUI
+  // does not serialize it as a separately-executed node; its value reaches
+  // consumers only via Get's getInputLink redirection (KJNodes does the same on
+  // its SetNode). The Get node is NOT virtual: when its redirection can't
+  // resolve a Set, ComfyUI keeps it in the prompt and its backend get() runs,
+  // returning None — which is the requested "missing Set" behaviour.
+  if (node.type === SET_NODE) {
+    node.isVirtualNode = true;
+  }
+
   if (cfg.dropdown) {
     ensureComboDropdown(node, cfg);
   }

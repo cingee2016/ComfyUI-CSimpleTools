@@ -54,6 +54,7 @@ class CSimpleSetVariable:
         # value is broadcast purely via graph redirection; the name widget only
         # exists to give Get nodes a stable lookup key. Passing value through
         # unchanged is the whole point.
+        print(f"[CSimpleTools] SetVariable executed (name={name!r}, value_type={type(value).__name__})")  # noqa: T201 - diagnostic
         del name
         return (value,)
 
@@ -88,5 +89,6 @@ class CSimpleGetVariable:
     def get(self, variable=""):  # noqa: ANN001
         # Reached only when no matching Set is wired (frontend redirection fell
         # through). Per design: return None.
+        print(f"[CSimpleTools] GetVariable BACKEND ran (variable={variable!r}) -> None (no Set resolved)")  # noqa: T201 - diagnostic
         del variable
         return (None,)

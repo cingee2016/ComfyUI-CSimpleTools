@@ -4,9 +4,8 @@
  * Two concerns, sharing one robust hook-independent runtime:
  *
  * 1. CSimpleAnyPassthrough / CSimpleSetVariable / CSimpleUpdateVariable /
- *    CSimpleGetVariable — relabel/recolour each node's OUTPUT slot to the type
- *    of whatever is wired into a watched INPUT slot (so wiring a STRING in shows
- *    "STRING" on the output, etc.).
+ *    CSimpleGetVariable — relabel/recolour each node's OUTPUT slot to a
+ *    resolved type (so wiring a STRING in shows "STRING" on the output, etc.).
  * 2. Variable-node extras: auto title ("Set_xxx"/"Get_xxx"/"Update_xxx"),
  *    a live dropdown on Get listing every Set/Update variable name, and
  *    auto-renaming (Set/Update) on duplicate to keep variable names unique.
@@ -24,16 +23,20 @@ import { app } from "/scripts/app.js";
 
 const EXTENSION_ID = "comfyui.csimpletools";
 
-// Per-node-type configuration. watchInput = the input whose connection drives
-// the output type. titlePrefix = auto-title prefix (null = no auto-title).
-// nameWidget = the widget holding the variable name (drives title + dropdown).
-// dropdown = this node has a variable-name dropdown to populate.
-// uniqueName = enforce name uniqueness across Set+Update on paste/duplicate.
+// Per-node-type configuration.
+//   watchInput  — the input whose connection drives the output type (null for
+//                 Get, which derives its type from the matched Set node).
+//   titlePrefix — auto-title prefix (null = no auto-title).
+//   nameWidget  — the widget holding the variable name (drives title + dropdown).
+//   dropdown    — this node has a variable-name dropdown to populate.
+//   uniqueName  — enforce name uniqueness across Set+Update on paste/duplicate.
+//   typeFromVar — output type comes from the Set/Update node whose name matches
+//                 this node's selected variable (used by Get).
 const NODE_CONFIGS = {
   CSimpleAnyPassthrough: { watchInput: "value", titlePrefix: null },
   CSimpleSetVariable: { watchInput: "value", titlePrefix: "Set", nameWidget: "name", uniqueName: true },
   CSimpleUpdateVariable: { watchInput: "value", titlePrefix: "Update", nameWidget: "name", uniqueName: true },
-  CSimpleGetVariable: { watchInput: "default", titlePrefix: "Get", nameWidget: "variable", dropdown: true },
+  CSimpleGetVariable: { watchInput: null, titlePrefix: "Get", nameWidget: "variable", dropdown: true, typeFromVar: true },
 };
 
 const VARIABLE_SOURCE_NODES = ["CSimpleSetVariable", "CSimpleUpdateVariable"];
@@ -53,8 +56,8 @@ function getGraph() {
 
 /**
  * Resolve a concrete type from a node input slot, walking upstream through any
- * wildcard ("*") passthrough nodes. Returns the type string (e.g. "STRING") or
- * null if nothing concrete is connected.
+ * wildcard ("*") passthrough/variable nodes. Returns the type string (e.g.
+ * "STRING") or null if nothing concrete is connected.
  */
 function resolveInputType(graph, node, inputSlot) {
   const input = node.inputs && node.inputs[inputSlot];
@@ -105,7 +108,24 @@ function findWidget(node, name) {
   return node.widgets.find((w) => w && w.name === name) || null;
 }
 
-/** Re-sync the output slot type/label to the watched input's connected type. */
+/** Find the Set/Update node whose name widget equals the given variable name. */
+function findVariableSourceNode(graph, variableName) {
+  if (!graph || !graph._nodes || !variableName) {
+    return null;
+  }
+  for (const node of graph._nodes) {
+    if (node && VARIABLE_SOURCE_NODES.includes(node.type)) {
+      const cfg = NODE_CONFIGS[node.type];
+      const w = findWidget(node, cfg.nameWidget);
+      if (w && String(w.value) === variableName) {
+        return node;
+      }
+    }
+  }
+  return null;
+}
+
+/** Re-sync the output slot type/label per the node's config. */
 function syncOutputType(node, cfg) {
   if (!node || !node.outputs || !node.outputs.length) {
     return;
@@ -114,13 +134,27 @@ function syncOutputType(node, cfg) {
   if (!graph) {
     return;
   }
-  const slot = findInput(node, cfg.watchInput);
   let resolved = null;
-  if (slot >= 0) {
-    resolved = resolveInputType(graph, node, slot);
+  if (cfg.typeFromVar) {
+    // Get: type comes from the Set/Update node that defines the chosen variable.
+    const w = findWidget(node, cfg.nameWidget);
+    const varName = w ? String(w.value || "") : "";
+    const source = findVariableSourceNode(graph, varName);
+    if (source) {
+      const srcCfg = NODE_CONFIGS[source.type];
+      const idx = findInput(source, srcCfg.watchInput);
+      if (idx >= 0) {
+        resolved = resolveInputType(graph, source, idx);
+      }
+    }
+  } else if (cfg.watchInput) {
+    const slot = findInput(node, cfg.watchInput);
+    if (slot >= 0) {
+      resolved = resolveInputType(graph, node, slot);
+    }
   }
   const newType = resolved || "*";
-  const newName = resolved || cfg.watchInput;
+  const newName = resolved || (cfg.nameWidget || "value");
   const output = node.outputs[0];
   if (output.type === newType && output.name === newName) {
     return;
@@ -133,7 +167,7 @@ function syncOutputType(node, cfg) {
   }
 }
 
-/** Set the node title to "<prefix>_<name>" (or revert to prefix/empty). */
+/** Set the node title to "<prefix>_<name>" (or revert to prefix). */
 function syncTitle(node, cfg) {
   if (!cfg.titlePrefix) {
     return;
@@ -165,34 +199,56 @@ function collectVariableNames() {
   return [...names].sort();
 }
 
-/** Force a Get node's variable dropdown to re-read its dynamic options. */
-function refreshDropdown(node, cfg) {
-  if (!cfg.dropdown) {
+/**
+ * Convert Get's `variable` text widget into a real combo (dropdown) whose
+ * options are recomputed live from the Set/Update nodes in the graph.
+ * ComfyUI renders a ("STRING", {}) input as a plain text box; to get a
+ * selectable dropdown we replace it with a combo widget. Idempotent.
+ */
+function ensureComboDropdown(node, cfg) {
+  if (!cfg.dropdown || node.__csimpleComboReady) {
     return;
   }
-  const w = findWidget(node, cfg.nameWidget);
-  if (!w) {
-    return;
+  const existing = findWidget(node, cfg.nameWidget);
+  const initialValue = existing ? String(existing.value || "") : "";
+  // Remove the auto-created text widget(s) with this name so we own the slot.
+  if (node.widgets) {
+    node.widgets = node.widgets.filter((w) => !w || w.name !== cfg.nameWidget);
   }
-  // Re-stamp a fresh options object with the live `values` getter so the Vue
-  // combo re-extracts the option list. Remove/re-add the widget to nudge it.
-  const opts = {
+  const comboOptions = {
+    // live getter: recomputed every time the dropdown opens
     get values() {
       return collectVariableNames();
     },
   };
-  w.options = opts;
-  const idx = node.widgets.indexOf(w);
-  if (idx >= 0) {
-    node.widgets.splice(idx, 1);
-    node.widgets.splice(idx, 0, w);
-  }
+  const combo = node.addWidget(
+    "combo",
+    cfg.nameWidget,
+    initialValue,
+    () => {
+      // value changed (user picked an option or typed) -> re-sync
+      syncTitle(node, cfg);
+      syncOutputType(node, cfg);
+    },
+    comboOptions
+  );
+  // Fresh options object (live getter preserved) + remove/re-add to force Vue
+  // re-extraction of the option list (mirrors KJNodes' approach).
+  combo._csimpleRefresh = () => {
+    const opts = { get values() {
+      return collectVariableNames();
+    } };
+    combo.options = opts;
+    const idx = node.widgets.indexOf(combo);
+    if (idx >= 0) {
+      node.widgets.splice(idx, 1);
+      node.widgets.splice(idx, 0, combo);
+    }
+  };
+  node.__csimpleComboReady = true;
 }
 
-/**
- * Collect existing variable names from sibling Set/Update nodes (excluding the
- * given node). Used to enforce uniqueness.
- */
+/** Collect existing variable names from sibling Set/Update nodes (excl. node). */
 function existingNames(graph, exceptNode) {
   const names = new Set();
   if (!graph || !graph._nodes) {
@@ -246,6 +302,11 @@ function attach(node, cfg) {
   }
   node.__csimpleAttached = true;
 
+  // Get node: turn the text widget into a live combo dropdown first.
+  if (cfg.dropdown) {
+    ensureComboDropdown(node, cfg);
+  }
+
   const originalOnConnectionsChange = node.onConnectionsChange;
   node.onConnectionsChange = function (side, slotIndex, connected, linkInfo, ioSlot) {
     const result = originalOnConnectionsChange
@@ -255,10 +316,9 @@ function attach(node, cfg) {
     return result;
   };
 
-  // Initial one-time setup: uniqueness check on paste/clone, dropdown seed.
+  // Uniqueness check on paste/clone (run after the node is in the graph).
   node._csimpleJustAdded = true;
   if (cfg.uniqueName) {
-    // run after the graph has the node (next tick)
     setTimeout(() => {
       if (node._csimpleJustAdded && !app.configuringGraph) {
         validateName(node, cfg, true);
@@ -269,27 +329,45 @@ function attach(node, cfg) {
   }
 
   // Poll every animation frame: re-sync output type when the watched input's
-  // link changes, re-sync title when the name widget changes, refresh dropdown.
-  // Cheap (a few property compares per frame) and self-stops on node removal.
+  // link changes OR (for Get) when the selected variable / its source changes;
+  // re-sync title when the name widget changes; refresh the dropdown options.
+  // Cheap and self-stops on node removal.
   let lastLink = null;
   let lastName = null;
+  let lastSourceType = null;
   const poll = () => {
     if (!node.graph) {
       return; // node removed from canvas
     }
-    const slot = findInput(node, cfg.watchInput);
+    // link change (Set/Update/Passthrough)
+    const slot = cfg.watchInput ? findInput(node, cfg.watchInput) : -1;
     const currentLink = slot >= 0 && node.inputs[slot] ? node.inputs[slot].link : null;
     if (currentLink !== lastLink) {
       lastLink = currentLink;
       syncOutputType(node, cfg);
     }
+    // Get: also react when the resolved source-node type changes (e.g. Set's
+    // input rewired) even if our own selection didn't.
+    if (cfg.typeFromVar) {
+      const w = findWidget(node, cfg.nameWidget);
+      const varName = w ? String(w.value || "") : "";
+      const source = findVariableSourceNode(getGraph(), varName);
+      const srcSlot = source && NODE_CONFIGS[source.type].watchInput
+        ? findInput(source, NODE_CONFIGS[source.type].watchInput) : -1;
+      const srcType = (srcSlot >= 0) ? resolveInputType(getGraph(), source, srcSlot) : null;
+      if (srcType !== lastSourceType) {
+        lastSourceType = srcType;
+        syncOutputType(node, cfg);
+      }
+    }
+    // name widget change -> title + dropdown refresh
     const w = findWidget(node, cfg.nameWidget);
     const currentName = w ? String(w.value) : null;
     if (currentName !== lastName) {
       lastName = currentName;
       syncTitle(node, cfg);
-      if (cfg.dropdown) {
-        refreshDropdown(node, cfg);
+      if (cfg.dropdown && w && w._csimpleRefresh) {
+        w._csimpleRefresh();
       }
     }
     requestAnimationFrame(poll);
@@ -298,9 +376,6 @@ function attach(node, cfg) {
 
   syncOutputType(node, cfg);
   syncTitle(node, cfg);
-  if (cfg.dropdown) {
-    refreshDropdown(node, cfg);
-  }
 }
 
 /** Walk every node in the graph and attach to any supported node not handled. */

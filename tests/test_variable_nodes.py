@@ -179,46 +179,32 @@ class TestCSimpleGetVariable:
         assert self.NODE.FUNCTION == "get"
 
     def test_input_types_structure(self):
-        optional = self.NODE.INPUT_TYPES()["optional"]
-        assert optional["default"][0] == "*"
-        assert optional["variable"][0] == "STRING"
+        required = self.NODE.INPUT_TYPES()["required"]
+        assert required["variable"][0] == "STRING"
 
     def test_get_reads_stored_value(self):
         CSimpleSetVariable().set("hello", "a")
-        (result,) = self.NODE().get(None, "a")
+        (result,) = self.NODE().get("a")
         assert result == "hello"
 
-    def test_get_missing_returns_default(self):
-        (result,) = self.NODE().get("fallback", "nope")
-        assert result == "fallback"
-
-    def test_get_missing_and_no_default_returns_none(self):
-        (result,) = self.NODE().get(None, "nope")
+    def test_get_missing_returns_none(self):
+        (result,) = self.NODE().get("nope")
         assert result is None
 
-    def test_get_empty_variable_name_returns_default(self):
+    def test_get_empty_variable_name_returns_none(self):
         CSimpleSetVariable().set("hello", "a")
         # empty variable name -> shouldn't read "a"
-        (result,) = self.NODE().get("fallback", "")
-        assert result == "fallback"
-
-    def test_get_empty_name_and_no_default_returns_none(self):
-        (result,) = self.NODE().get(None, "")
+        (result,) = self.NODE().get("")
         assert result is None
 
-    def test_get_prefers_stored_over_default(self):
-        CSimpleSetVariable().set("stored", "a")
-        (result,) = self.NODE().get("fallback", "a")
-        assert result == "stored"
-
-    def test_get_after_bypassed_set_returns_default(self):
-        # simulate Set being bypassed/skipped: it never wrote, so Get falls back
-        (result,) = self.NODE().get("fallback", "a")
-        assert result == "fallback"
+    def test_get_after_bypassed_set_returns_none(self):
+        # simulate Set being bypassed/skipped: it never wrote, so Get returns None
+        (result,) = self.NODE().get("a")
+        assert result is None
 
     def test_get_returns_tuple(self):
         CSimpleSetVariable().set("hello", "a")
-        result = self.NODE().get(None, "a")
+        result = self.NODE().get("a")
         assert isinstance(result, tuple)
         assert len(result) == 1
 
@@ -229,35 +215,27 @@ class TestCSimpleGetVariable:
 class TestVariableFlow:
     def test_set_then_get(self):
         CSimpleSetVariable().set("data", "v")
-        assert CSimpleGetVariable().get(None, "v") == ("data",)
+        assert CSimpleGetVariable().get("v") == ("data",)
 
     def test_set_then_update_then_get(self):
         CSimpleSetVariable().set("v1", "v")
         CSimpleUpdateVariable().update("v2", "v")
-        assert CSimpleGetVariable().get(None, "v") == ("v2",)
+        assert CSimpleGetVariable().get("v") == ("v2",)
 
     def test_set_then_update_wrong_type_then_get(self):
         CSimpleSetVariable().set("original", "v")  # STRING
         CSimpleUpdateVariable().update(999, "v")  # INT mismatch -> skipped
-        assert CSimpleGetVariable().get(None, "v") == ("original",)
+        assert CSimpleGetVariable().get("v") == ("original",)
 
-    def test_wiring_order_simulation(self):
-        # Simulate the documented usage: Set runs first (writes), Get reads.
-        # If user wires Set's output into Get's default, Get.default holds the
-        # value AND Set is guaranteed to run first.
+    def test_set_disabled_returns_none(self):
+        # Simulate Set being bypassed/muted: it never ran, the variable is absent,
+        # so Get returns None.
         CSimpleSetVariable().set("computed", "v")
-        default_value = "computed"  # would arrive via the wire from Set
-        assert CSimpleGetVariable().get(default_value, "v") == ("computed",)
+        _VARIABLES.clear()  # emulate "Set did not run this prompt"
+        assert CSimpleGetVariable().get("v") == (None,)
 
-        # And when Set is skipped: nothing stored, default still arrives via the
-        # (now-dangling) wire's upstream — represented here as the literal.
-        _VARIABLES.clear()
-        assert CSimpleGetVariable().get(default_value, "v") == ("computed",)
-
-    def test_is_changed_returns_nan(
-        self,
-    ):
-        # IS_CHANGED isn't defined for variable nodes by default; Get must always
-        # re-run because it depends on live registry state. Confirm NaN sentinel
-        # math (used elsewhere) still holds — this guards the NaN convention.
+    def test_is_changed_nan_convention(self):
+        # IS_CHANGED isn't defined for variable nodes; Get must always re-run
+        # because it depends on live registry state. Confirm NaN sentinel math
+        # (used elsewhere) still holds — this guards the NaN convention.
         assert math.isnan(float("NaN"))

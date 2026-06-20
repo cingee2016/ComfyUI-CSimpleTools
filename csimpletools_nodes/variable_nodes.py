@@ -8,17 +8,19 @@ A small name->value registry shared across nodes within a single prompt run:
   per name; unique naming is enforced by the frontend).
 * :class:`CSimpleUpdateVariable` — overwrite an existing variable, with type
   checking (only the same type may overwrite).
-* :class:`CSimpleGetVariable`    — read a variable by name; falls back to the
-  ``default`` input, then to ``None``.
+* :class:`CSimpleGetVariable`    — read a variable by name; returns ``None`` if
+  the variable is absent (e.g. its Set/Update node was bypassed/muted/cache-
+  skipped and therefore never ran).
 
 Outputs are wildcard ``*`` so the frontend can relabel them to the connected
 value's real type (see web/js/csimpletools.js).
 
 Execution ordering: ComfyUI only guarantees node ordering through wired
 dependencies. To guarantee a Set runs before a Get, wire the Set's ``value``
-output into the Get's ``default`` input — that edge both forces the order and
-provides the fallback value. When a Set is bypassed/muted/cache-skipped it does
-not run, its variable is absent, and Get falls back to ``default`` then ``None``.
+output into any input of a node that feeds Get (or into Get's downstream), so
+the dependency edge forces Set to execute first. When a Set is
+bypassed/muted/cache-skipped it does not run, its variable is absent, and Get
+returns ``None``.
 """
 
 from __future__ import annotations
@@ -153,16 +155,14 @@ class CSimpleUpdateVariable:
 
 
 class CSimpleGetVariable:
-    """Read a stored variable by name with a graceful fallback.
+    """Read a stored variable by name, returning None when it is absent.
 
     Inputs:
-    * ``default`` (any) — fallback value, typically wired from the matching
-      Set/Update node's output (this wiring also forces Set to run first).
     * ``variable`` (STRING, dropdown) — the variable name to read; options are
       populated by the frontend from the Set/Update nodes in the graph.
 
-    Output: the stored variable if present, else ``default`` if it is not
-    ``None``, else ``None``. Never raises.
+    Output: the stored variable if present, else ``None`` (e.g. when the matching
+    Set/Update node was bypassed/muted/cache-skipped and never ran). Never raises.
     """
 
     CATEGORY = "csimpletools/variables"
@@ -173,19 +173,16 @@ class CSimpleGetVariable:
     @classmethod
     def INPUT_TYPES(cls):
         return {
-            "optional": {
-                "default": (ANY, {}),
+            "required": {
                 "variable": ("STRING", {"default": ""}),
             },
         }
 
-    def _get(self, default, variable):  # noqa: ANN001, ANN202 - pure seam for testing
-        """Return the stored value, the default, or None — in that order."""
+    def _get(self, variable):  # noqa: ANN001, ANN202 - pure seam for testing
+        """Return the stored value, or None when the variable is absent."""
         if variable and variable in _VARIABLES:
             return _VARIABLES[variable]["value"]
-        if default is not None:
-            return default
         return None
 
-    def get(self, default=None, variable=""):  # noqa: ANN001
-        return (self._get(default, variable),)
+    def get(self, variable=""):  # noqa: ANN001
+        return (self._get(variable),)

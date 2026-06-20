@@ -32,15 +32,18 @@ WEB_DIRECTORY = "./web"
 
 # Reset the variable registry at the start of every prompt so stored values
 # don't leak between runs. add_on_prompt_handler fires once per submitted prompt
-# (before validation/execution). If the API is unavailable we silently skip —
-# the registry is still functionally usable, just not cleared between runs.
+# (before validation/execution). IMPORTANT: the handler's return value REPLACES
+# the prompt data (server.py trigger_on_prompt), so it MUST return the data
+# unchanged — returning None here would null out the whole prompt and crash
+# /prompt. If the API is unavailable we silently skip.
 try:
     from server import PromptServer
 
     from csimpletools_nodes.variable_nodes import _VARIABLES
 
-    def _clear_variables(_data):  # noqa: ANN001
+    def _clear_variables(data):  # noqa: ANN001, ANN202
         _VARIABLES.clear()
+        return data  # MUST return the data, else the prompt is nulled out.
 
     PromptServer.instance.add_on_prompt_handler(_clear_variables)
 except Exception:

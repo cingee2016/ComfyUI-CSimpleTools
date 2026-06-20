@@ -163,10 +163,38 @@ app.registerExtension({
           if (!this.graph || app.configuringGraph) return;
           this._validateName();
           this._syncTitle();
+          this._syncGetRenames();
           this._refreshAllGetCombos();
         });
         this.addInput("value", "*");
         this.addOutput("value", "*");
+      }
+
+      /** When this Set's name changes, update every Get that still holds the
+       *  old name so they follow the rename. Uses properties.previousName. */
+      _syncGetRenames() {
+        const w = findWidget(this, "name");
+        if (!w) return;
+        const newName = String(w.value || "");
+        const oldName = this.properties?.previousName || "";
+        if (!oldName || oldName === newName) {
+          this.properties.previousName = newName;
+          return;
+        }
+        const graph = this.graph || getGraph();
+        if (graph && graph._nodes) {
+          for (const n of graph._nodes) {
+            if (n && n.type === "CSimpleGetVariable") {
+              const gw = findWidget(n, "name");
+              if (gw && String(gw.value) === oldName) {
+                gw.value = newName;
+                if (n._syncTitle) n._syncTitle();
+                if (n._syncOutputType) n._syncOutputType();
+              }
+            }
+          }
+        }
+        this.properties.previousName = newName;
       }
 
       _syncTitle() {
@@ -195,7 +223,7 @@ app.registerExtension({
         if (!graph || !graph._nodes) return;
         for (const n of graph._nodes) {
           if (n && n.type === "CSimpleGetVariable") {
-            const w = findWidget(n, "variable");
+            const w = findWidget(n, "name");
             if (w && w._csimpleRefresh) w._csimpleRefresh();
           }
         }
@@ -260,7 +288,7 @@ app.registerExtension({
         };
         const widget = this.addWidget(
           "combo",
-          "variable",
+          "name",
           "",
           () => {
             if (app.configuringGraph) return;
@@ -279,14 +307,14 @@ app.registerExtension({
       }
 
       _syncTitle() {
-        const w = findWidget(this, "variable");
+        const w = findWidget(this, "name");
         const n = w ? String(w.value || "") : "";
         this.title = n ? `Get_${n}` : "CSimple Get Variable";
       }
 
       _syncOutputType() {
         const graph = this.graph || getGraph();
-        const w = findWidget(this, "variable");
+        const w = findWidget(this, "name");
         const name = w ? String(w.value || "") : "";
         const setter = findSetNode(graph, name);
         let type = "*";
@@ -325,7 +353,7 @@ app.registerExtension({
        */
       getInputLink(slot) {
         const graph = this.graph || getGraph();
-        const w = findWidget(this, "variable");
+        const w = findWidget(this, "name");
         const name = w ? String(w.value || "") : "";
         const setter = findSetNode(graph, name);
         // try Set's value input link

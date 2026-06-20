@@ -168,6 +168,7 @@ app.registerExtension({
         });
         this.addInput("value", "*");
         this.addOutput("value", "*");
+        this._syncTitle(); // set initial title to "SetNode" (not static title)
       }
 
       /** When this Set's name changes, update every Get that still holds the
@@ -252,6 +253,7 @@ app.registerExtension({
 
       onAdded() {
         this._justAdded = true;
+        this._syncTitle(); // ensure "SetNode" title after LiteGraph adds the node
       }
 
       onConfigure() {
@@ -304,6 +306,7 @@ app.registerExtension({
         // "required input missing" errors when Set is disabled.
         this.addInput("default", "*");
         this.addOutput("value", "*");
+        this._syncTitle(); // set initial title to "GetNode" (not static title)
       }
 
       _syncTitle() {
@@ -375,6 +378,7 @@ app.registerExtension({
 
       onAdded() {
         this._justAdded = true;
+        this._syncTitle(); // ensure "GetNode" title after LiteGraph adds the node
       }
 
       onConfigure() {

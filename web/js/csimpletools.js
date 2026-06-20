@@ -147,17 +147,24 @@ function attachPassthrough(node) {
 function attachAllInGraph() {
   const graph = getGraph();
   if (!graph || !graph._nodes) {
-    warn("sweep: graph not ready");
     return;
   }
   let count = 0;
+  let newlyAttached = 0;
   for (const node of graph._nodes) {
     if (node && node.type === PASSTHROUGH_NODE) {
-      attachPassthrough(node);
       count++;
+      if (!node.__csimplePassthroughAttached) {
+        attachPassthrough(node);
+        newlyAttached++;
+      }
     }
   }
-  log("sweep found", count, PASSTHROUGH_NODE, "node(s); total nodes:", graph._nodes.length);
+  // Only log when a sweep actually attaches something new, to avoid console spam
+  // from the periodic sweep.
+  if (newlyAttached > 0) {
+    log("sweep attached", newlyAttached, "new node(s); total passthrough:", count);
+  }
 }
 
 app.registerExtension({
@@ -183,10 +190,16 @@ app.registerExtension({
 
   async setup() {
     log("setup: extension loaded, WEB_DIRECTORY js running");
-    // Multiple sweeps at increasing delays — hook timing varies by frontend.
+    // Initial sweeps at increasing delays — hook timing varies by frontend.
     setTimeout(attachAllInGraph, 0);
     setTimeout(attachAllInGraph, 128);
     setTimeout(attachAllInGraph, 512);
+    // Continuously sweep so passthrough nodes created later (dragged onto the
+    // canvas) get attached even if nodeCreated/loadedGraphNode don't fire on
+    // this frontend. attachPassthrough() is idempotent and each attached node
+    // then polls its own value-link every frame, so this only needs to run
+    // occasionally (every 500ms). Cheap: a linear scan of graph._nodes.
+    setInterval(attachAllInGraph, 500);
   },
 });
 

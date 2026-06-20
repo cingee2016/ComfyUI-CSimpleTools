@@ -266,17 +266,18 @@ class CSimpleAnyPassthrough:
         # value 可选，有连线才求值；无连线也允许直接返回 None
         if value is not None:
             need.append("value")
-        # 仅当对应端口有连线（参数不为None）才加入求值列表
-        if after_1 is not None:
-            need.append("after_1")
-        if after_2 is not None:
-            need.append("after_2")
-        if after_3 is not None:
-            need.append("after_3")
-        if after_4 is not None:
-            need.append("after_4")
-        if after_5 is not None:
-            need.append("after_5")
+        # # 仅当对应端口有连线（参数不为None）才加入求值列表
+        # if after_1 is not None:
+        #     need.append("after_1")
+        # if after_2 is not None:
+        #     need.append("after_2")
+        # if after_3 is not None:
+        #     need.append("after_3")
+        # if after_4 is not None:
+        #     need.append("after_4")
+        # if after_5 is not None:
+        #     need.append("after_5")
+        need.extend(["after_1", "after_2", "after_3", "after_4", "after_5"])
         return need
 
     def passthrough(

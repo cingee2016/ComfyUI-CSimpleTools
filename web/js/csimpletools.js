@@ -8,7 +8,7 @@
  *    output, etc.). Driven by the hook-independent runtime at the bottom of
  *    this file (500ms sweep + per-frame input-link poll).
  *
- * 2. CSimpleSetVariable / CSimpleGetVariable — pure-frontend variable nodes
+ * 2. CSimpleSetNode / CSimpleGetNode — pure-frontend variable nodes
  *    registered via registerCustomNodes + LiteGraph.registerNodeType (the
  *    KJNodes pattern). They have NO Python backend. Get's getInputLink returns
  *    the matching Set's `value` input link, so during graphToPrompt ComfyUI
@@ -58,7 +58,7 @@ function collectSetNames(graph) {
   const names = new Set();
   if (!graph || !graph._nodes) return names;
   for (const node of graph._nodes) {
-    if (node && node.type === "CSimpleSetVariable") {
+    if (node && node.type === "CSimpleSetNode") {
       const w = findWidget(node, "name");
       if (w && w.value) names.add(String(w.value));
     }
@@ -75,7 +75,7 @@ function findSetNode(graph, name) {
   if (!graph || !graph._nodes || !name) return null;
   let match = null;
   for (const node of graph._nodes) {
-    if (!node || node.type !== "CSimpleSetVariable") continue;
+    if (!node || node.type !== "CSimpleSetNode") continue;
     if (node.mode != null && node.mode !== 0) continue; // skip bypassed/muted
     const w = findWidget(node, "name");
     if (w && String(w.value) === name) {
@@ -92,7 +92,7 @@ function existingSetNames(graph, exceptNode) {
   if (!graph || !graph._nodes) return names;
   for (const node of graph._nodes) {
     if (node === exceptNode) continue;
-    if (node && node.type === "CSimpleSetVariable") {
+    if (node && node.type === "CSimpleSetNode") {
       const w = findWidget(node, "name");
       if (w && w.value) names.add(String(w.value));
     }
@@ -114,7 +114,7 @@ function resolveInputType(graph, node, inputSlot) {
   const t = originSlot.type;
   if (t && t !== "*") return t;
   // wildcard upstream: walk the Set/Get node's own input
-  if (originNode.type === "CSimpleSetVariable" && originNode.inputs) {
+  if (originNode.type === "CSimpleSetNode" && originNode.inputs) {
     const idx = originNode.inputs.findIndex((i) => i && i.name === "value");
     if (idx >= 0) return resolveInputType(graph, originNode, idx);
   }
@@ -148,9 +148,9 @@ app.registerExtension({
       // Not ready yet — should not happen in ComfyUI, but bail safely.
       return;
     }
-    // ----- CSimpleSetVariable -----
-    class CSimpleSetVariable extends LGraphNode {
-      static title = "CSimple Set Variable";
+    // ----- CSimpleSetNode -----
+    class CSimpleSetNode extends LGraphNode {
+      static title = "CSimple Set Node";
       static category = "csimpletools/variables";
 
       constructor() {
@@ -184,7 +184,7 @@ app.registerExtension({
         const graph = this.graph || getGraph();
         if (graph && graph._nodes) {
           for (const n of graph._nodes) {
-            if (n && n.type === "CSimpleGetVariable") {
+            if (n && n.type === "CSimpleGetNode") {
               const gw = findWidget(n, "name");
               if (gw && String(gw.value) === oldName) {
                 gw.value = newName;
@@ -200,7 +200,7 @@ app.registerExtension({
       _syncTitle() {
         const w = findWidget(this, "name");
         const n = w ? String(w.value || "") : "";
-        this.title = n ? `Set_${n}` : "CSimple Set Variable";
+        this.title = n ? `Set_${n}` : "SetNode";
       }
 
       _validateName(justAdded = false) {
@@ -222,7 +222,7 @@ app.registerExtension({
         const graph = this.graph || getGraph();
         if (!graph || !graph._nodes) return;
         for (const n of graph._nodes) {
-          if (n && n.type === "CSimpleGetVariable") {
+          if (n && n.type === "CSimpleGetNode") {
             const w = findWidget(n, "name");
             if (w && w._csimpleRefresh) w._csimpleRefresh();
           }
@@ -268,12 +268,12 @@ app.registerExtension({
         this._refreshAllGetCombos();
       }
     }
-    LiteGraph.registerNodeType("CSimpleSetVariable", CSimpleSetVariable);
-    CSimpleSetVariable.category = "csimpletools/variables";
+    LiteGraph.registerNodeType("CSimpleSetNode", CSimpleSetNode);
+    CSimpleSetNode.category = "csimpletools/variables";
 
-    // ----- CSimpleGetVariable -----
-    class CSimpleGetVariable extends LGraphNode {
-      static title = "CSimple Get Variable";
+    // ----- CSimpleGetNode -----
+    class CSimpleGetNode extends LGraphNode {
+      static title = "CSimple Get Node";
       static category = "csimpletools/variables";
 
       constructor() {
@@ -309,7 +309,7 @@ app.registerExtension({
       _syncTitle() {
         const w = findWidget(this, "name");
         const n = w ? String(w.value || "") : "";
-        this.title = n ? `Get_${n}` : "CSimple Get Variable";
+        this.title = n ? `Get_${n}` : "GetNode";
       }
 
       _syncOutputType() {
@@ -384,8 +384,8 @@ app.registerExtension({
         setTimeout(() => this._syncOutputType(), 0);
       }
     }
-    LiteGraph.registerNodeType("CSimpleGetVariable", CSimpleGetVariable);
-    CSimpleGetVariable.category = "csimpletools/variables";
+    LiteGraph.registerNodeType("CSimpleGetNode", CSimpleGetNode);
+    CSimpleGetNode.category = "csimpletools/variables";
   },
 });
 

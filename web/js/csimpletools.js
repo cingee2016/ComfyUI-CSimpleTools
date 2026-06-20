@@ -6,11 +6,9 @@
  * (e.g. wiring a STRING in shows "STRING" as the output name and uses the
  * STRING colour).
  *
- * Implementation note: the new ComfyUI Vue frontend (v1.12+ ) changed how
- * `beforeRegisterNodeDef` prototype-patching behaves (see frontend issue #2867),
- * so we deliberately avoid relying on it. Instead we use the instance-level
- * `nodeCreated` + `loadedGraphNode` hooks to attach the behaviour per-node,
- * which is robust across both the legacy and the new frontends.
+ * NOTE: this build logs diagnostic info to the browser console (search for
+ * "CSimpleTools") so load / hook / resolve failures are easy to spot. The logs
+ * are cheap and can be removed once the behaviour is confirmed working.
  */
 import { app } from "../../scripts/app.js";
 
@@ -18,10 +16,25 @@ const EXTENSION_ID = "comfyui.csimpletools";
 const PASSTHROUGH_NODE = "CSimpleAnyPassthrough";
 const VALUE_INPUT = "value";
 
+const log = (...args) => console.log("[CSimpleTools]", ...args);
+const warn = (...args) => console.warn("[CSimpleTools]", ...args);
+
+/** Get the active graph robustly across frontends. */
+function getGraph() {
+  try {
+    if (app.canvas && typeof app.canvas.getCurrentGraph === "function") {
+      const g = app.canvas.getCurrentGraph();
+      if (g) return g;
+    }
+  } catch (e) {
+    warn("getCurrentGraph failed", e);
+  }
+  return app.graph || null;
+}
+
 /**
  * Resolve a concrete type from a node input slot, walking upstream through any
- * wildcard ("*") passthrough nodes. Returns the type string (e.g. "STRING",
- * "IMAGE") or null if nothing concrete is connected.
+ * wildcard ("*") passthrough nodes. Returns the type string or null.
  */
 function resolveInputType(graph, node, inputSlot) {
   const input = node.inputs && node.inputs[inputSlot];
@@ -41,10 +54,10 @@ function resolveInputType(graph, node, inputSlot) {
     return null;
   }
   const t = originSlot.type;
-  // Concrete type -> use it. Wildcard -> keep walking through that passthrough's inputs.
   if (t && t !== "*") {
     return t;
   }
+  // wildcard upstream -> keep walking that node's inputs
   for (let i = 0; originNode.inputs && i < originNode.inputs.length; i++) {
     const resolved = resolveInputType(graph, originNode, i);
     if (resolved) {
@@ -54,7 +67,6 @@ function resolveInputType(graph, node, inputSlot) {
   return null;
 }
 
-/** Find the index of the `value` input on a passthrough node. */
 function findValueInput(node) {
   if (!node.inputs) {
     return -1;
@@ -67,8 +79,9 @@ function syncPassthroughOutput(node) {
   if (!node || !node.outputs || !node.outputs.length) {
     return;
   }
-  const graph = app.graph;
+  const graph = getGraph();
   if (!graph) {
+    warn("sync: no graph available");
     return;
   }
   const slot = findValueInput(node);
@@ -79,26 +92,24 @@ function syncPassthroughOutput(node) {
   const newType = resolved || "*";
   const newName = resolved || "value";
   const output = node.outputs[0];
+  log("sync", node.id, "-> resolved:", resolved, "current:", output.type, output.name);
   if (output.type === newType && output.name === newName) {
-    return; // nothing to do
+    return;
   }
   output.type = newType;
-  // Show the type name (e.g. "STRING") when connected; revert to "value" when
-  // disconnected or unresolved.
   output.name = newName;
   output.label = newName;
-  // Force the node to repaint its slots with the new type/colour.
   if (node.setDirtyCanvas) {
     node.setDirtyCanvas(true, true);
   }
 }
 
-/** Attach connection handling to a node instance (idempotent). */
 function attachPassthrough(node) {
   if (!node || node.__csimplePassthroughAttached) {
     return;
   }
   node.__csimplePassthroughAttached = true;
+  log("attach", node.id, "type=", node.type);
 
   const originalOnConnectionsChange = node.onConnectionsChange;
   node.onConnectionsChange = function (side, slotIndex, connected, linkInfo, ioSlot) {
@@ -109,47 +120,53 @@ function attachPassthrough(node) {
     return result;
   };
 
-  // Sync once now (node may already be wired when created/loaded).
   syncPassthroughOutput(node);
 }
 
-/** Walk every node in the graph and attach to any passthroughs not yet handled. */
 function attachAllInGraph() {
-  const graph = app.graph;
+  const graph = getGraph();
   if (!graph || !graph._nodes) {
+    warn("sweep: graph not ready");
     return;
   }
+  let count = 0;
   for (const node of graph._nodes) {
     if (node && node.type === PASSTHROUGH_NODE) {
       attachPassthrough(node);
+      count++;
     }
   }
+  log("sweep found", count, PASSTHROUGH_NODE, "node(s); total nodes:", graph._nodes.length);
 }
 
 app.registerExtension({
   name: EXTENSION_ID,
 
-  /** Called for every NEW node instance (dragged onto canvas). */
+  async beforeRegisterNodeDef(nodeType, nodeData) {
+    if (nodeData && nodeData.name === PASSTHROUGH_NODE) {
+      log("beforeRegisterNodeDef matched", nodeData.name);
+    }
+  },
+
   async nodeCreated(node) {
     if (node && node.type === PASSTHROUGH_NODE) {
       attachPassthrough(node);
     }
   },
 
-  /** Called for nodes loaded from a saved workflow JSON. */
   async loadedGraphNode(node) {
     if (node && node.type === PASSTHROUGH_NODE) {
       attachPassthrough(node);
     }
   },
 
-  /** Final fallback: after the app boots, sweep the whole graph. This catches
-   *  nodes that were created/loaded before the hooks above ran (timing varies
-   *  across frontend versions) so the output always reflects the input. */
   async setup() {
+    log("setup: extension loaded, WEB_DIRECTORY js running");
+    // Multiple sweeps at increasing delays — hook timing varies by frontend.
     setTimeout(attachAllInGraph, 0);
-    // Also re-sweep shortly after, once the graph is fully populated.
-    setTimeout(attachAllInGraph, 256);
+    setTimeout(attachAllInGraph, 128);
+    setTimeout(attachAllInGraph, 512);
   },
 });
 
+log("module evaluated");

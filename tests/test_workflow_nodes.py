@@ -5,12 +5,16 @@ Focuses on:
 * Directory image counting behaviour of CSimpleDirectoryImageCount.
 * Directory file clearing behaviour of CSimpleDirectoryClean.
 * First-existing-directory selection of CSimpleFirstExistingDirectory.
+* Any-type passthrough + topology pins of CSimpleAnyPassthrough.
 * Parameter validation / robustness for bad paths.
 """
 
 import os
 
+import pytest
+
 from csimpletools_nodes.workflow_nodes import (
+    CSimpleAnyPassthrough,
     CSimpleDirectoryClean,
     CSimpleDirectoryImageCount,
     CSimpleFirstExistingDirectory,
@@ -378,5 +382,68 @@ class TestCSimpleFirstExistingDirectory:
 
     def test_pick_returns_tuple(self, tmp_path):
         result = self.NODE().pick("", "", "", "", "")
+        assert isinstance(result, tuple)
+        assert len(result) == 1
+
+
+class TestCSimpleAnyPassthrough:
+    NODE = CSimpleAnyPassthrough
+
+    # -- contract -----------------------------------------------------------
+    def test_category(self):
+        assert self.NODE.CATEGORY == "csimpletools/workflow"
+
+    def test_return_types(self):
+        assert self.NODE.RETURN_TYPES == ("*",)
+
+    def test_return_names(self):
+        assert self.NODE.RETURN_NAMES == ("value",)
+
+    def test_function_name(self):
+        assert self.NODE.FUNCTION == "passthrough"
+
+    def test_input_types_structure(self):
+        input_types = self.NODE.INPUT_TYPES()
+        required = input_types["required"]
+        optional = input_types["optional"]
+        # value is the required passthrough input, wildcard type
+        assert required["value"] == ("*",)
+        # dependencies are optional topology pins, wildcard type
+        assert {"dependency1", "dependency2", "dependency3", "dependency4", "dependency5"} <= set(optional)
+        for slot in ("dependency1", "dependency2", "dependency3", "dependency4", "dependency5"):
+            assert optional[slot] == ("*",)
+
+    # -- behaviour ----------------------------------------------------------
+    @pytest.mark.parametrize("value", [42, "a string", 3.14, True, None, [1, 2, 3], {"k": "v"}])
+    def test_passthrough_returns_value_unchanged(self, value):
+        (result,) = self.NODE().passthrough(value)
+        # identical object/value and type preserved
+        assert result == value
+        assert type(result) is type(value)
+
+    def test_passthrough_preserves_object_identity(self):
+        obj = object()
+        (result,) = self.NODE().passthrough(obj)
+        assert result is obj  # exact same object, not a copy
+
+    def test_passthrough_preserves_tensor(self):
+        import torch
+
+        t = torch.zeros(2, 2, 3)
+        (result,) = self.NODE().passthrough(t)
+        assert result is t
+
+    def test_dependencies_are_ignored(self):
+        # dependency* are topology pins; passing them must not change the output
+        (result,) = self.NODE().passthrough("keep_me", "dep1", "dep2", "dep3", "dep4", "dep5")
+        assert result == "keep_me"
+
+    def test_dependencies_default_none(self):
+        # value-only call works; dependencies default to None and are ignored
+        (result,) = self.NODE().passthrough(123)
+        assert result == 123
+
+    def test_passthrough_returns_tuple(self):
+        result = self.NODE().passthrough("x")
         assert isinstance(result, tuple)
         assert len(result) == 1

@@ -181,7 +181,6 @@ class CSimpleFirstExistingDirectory:
         # 返回所有懒输入名称，强制框架等待上游全部求值完成再进入pick
         return ["directory1", "directory2", "directory3", "directory4", "directory5"]
 
-
     def _is_usable_directory(self, directory):  # noqa: ANN001, ANN202 - pure seam
         """True iff ``directory`` exists, is a directory, and is non-empty.
 
@@ -209,3 +208,53 @@ class CSimpleFirstExistingDirectory:
 
     def pick(self, directory1, directory2, directory3, directory4, directory5):  # noqa: ANN001, ANN202
         return (self._pick_first([directory1, directory2, directory3, directory4, directory5]),)
+
+
+# ComfyUI wildcard / "any" type. Passing this through unchanged preserves the
+# upstream value's real type end-to-end.
+ANY = "*"
+
+
+class CSimpleAnyPassthrough:
+    """Pass one value through unchanged; expose 5 extra pins for ordering only.
+
+    * ``value`` (any type) is returned verbatim, preserving its original type.
+    * ``dependency1``..``dependency5`` (any type) are NOT consumed — they exist
+      purely as wiring targets so you can force ComfyUI's execution order: any
+      upstream node connected to one of these pins is guaranteed to run before
+      this node (and therefore before whatever consumes ``value`` downstream).
+      They are optional, so you only connect the ones you need.
+
+    This is the classic "topology pin" pattern (cf. rgthree's Any Switch /
+    KJNodes passthroughs), useful for sequencing nodes that have no data
+    dependency between them (e.g. "save AFTER cleanup", "load AFTER a mkdir").
+    """
+
+    CATEGORY = "csimpletools/workflow"
+    RETURN_TYPES = (ANY,)
+    RETURN_NAMES = ("value",)
+    FUNCTION = "passthrough"
+
+    @classmethod
+    def INPUT_TYPES(cls):
+        return {
+            "required": {
+                "value": (ANY,),
+            },
+            "optional": {
+                "dependency1": (ANY,),
+                "dependency2": (ANY,),
+                "dependency3": (ANY,),
+                "dependency4": (ANY,),
+                "dependency5": (ANY,),
+            },
+        }
+
+    def passthrough(
+        self, value, dependency1=None, dependency2=None, dependency3=None, dependency4=None, dependency5=None
+    ):  # noqa: ANN001
+        # dependency* are intentionally ignored; they only exist to create
+        # edges in the execution graph. Returning value unchanged keeps the
+        # upstream type intact.
+        del dependency1, dependency2, dependency3, dependency4, dependency5
+        return (value,)

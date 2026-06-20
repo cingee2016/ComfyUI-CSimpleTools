@@ -10,7 +10,7 @@
  * "CSimpleTools") so load / hook / resolve failures are easy to spot. The logs
  * are cheap and can be removed once the behaviour is confirmed working.
  */
-import { app } from "../../scripts/app.js";
+import { app } from "/scripts/app.js";
 
 const EXTENSION_ID = "comfyui.csimpletools";
 const PASSTHROUGH_NODE = "CSimpleAnyPassthrough";

@@ -167,14 +167,32 @@ class CSimpleImageListSave:
                 except OSError:
                     pass
 
+    def _unwrap(self, value):  # noqa: ANN001, ANN202 - pure seam
+        """Return a scalar input as-is, unwrapping a 1-element list/tuple.
+
+        ``INPUT_IS_LIST`` makes ComfyUI pass EVERY input as a list, not just
+        ``images``. So ``directory`` / ``filename_prefix`` / ``clean_before_save``
+        arrive as e.g. ``["/path"]`` and must be unwrapped to the scalar before
+        use. A value that is already a scalar (or a multi-element list) is
+        handled: scalars pass through; multi-element lists take the first item.
+        """
+        if isinstance(value, (list, tuple)):
+            return value[0] if len(value) > 0 else ""
+        return value
+
     def _save(self, images, directory, filename_prefix, clean_before_save):  # noqa: ANN001, ANN202
         """Save images to ``directory`` and return the count written.
 
-        Creates ``directory`` if missing. When ``clean_before_save`` is truthy,
-        clears existing files in it first (non-recursively). Returns ``0``
-        (never raises) when the directory is empty, the image list is empty, or
-        PIL is unavailable.
+        ``images`` is kept as a list (the whole point of ``INPUT_IS_LIST``); the
+        scalar inputs are unwrapped from their list wrapping first. Creates
+        ``directory`` if missing. When ``clean_before_save`` is truthy, clears
+        existing files in it first (non-recursively). Returns ``0`` (never
+        raises) when the directory is empty, the image list is empty, or PIL is
+        unavailable.
         """
+        directory = self._unwrap(directory)
+        filename_prefix = self._unwrap(filename_prefix)
+        clean_before_save = self._unwrap(clean_before_save)
         if not directory:
             return 0
         os.makedirs(directory, exist_ok=True)

@@ -252,3 +252,42 @@ class TestCSimpleImageListSave:
         # _clean_files must not raise on a non-existent path
         node = self.NODE()
         node._clean_files("/definitely/does/not/exist/zzz")  # no exception
+
+    # -- INPUT_IS_LIST scalar unwrapping ------------------------------------
+    def test_unwrap_helper(self):
+        node = self.NODE()
+        # single-element list -> the scalar
+        assert node._unwrap(["/a/path"]) == "/a/path"
+        assert node._unwrap(["prefix"]) == "prefix"
+        assert node._unwrap([True]) is True
+        # scalar passes through unchanged
+        assert node._unwrap("/a/path") == "/a/path"
+        assert node._unwrap("prefix") == "prefix"
+        assert node._unwrap(False) is False
+        # empty list -> empty string (defensive)
+        assert node._unwrap([]) == ""
+
+    def test_save_accepts_list_wrapped_scalar_inputs(self, tmp_path):
+        # THIS is what ComfyUI actually passes with INPUT_IS_LIST=True: every
+        # input is a list. directory/filename_prefix/clean_before_save arrive as
+        # ["/path"], ["frame"], [False]. Previously this raised TypeError at
+        # os.makedirs(list). Now scalars are unwrapped.
+        (count,) = self.NODE().save(
+            [self._img(), self._img()],
+            [str(tmp_path)],  # list-wrapped directory
+            ["frame"],  # list-wrapped filename_prefix
+            [False],  # list-wrapped clean_before_save
+        )
+        assert count == 2
+        assert self._list_pngs(tmp_path) == ["frame_0001.png", "frame_0002.png"]
+
+    def test_save_list_wrapped_inputs_with_clean(self, tmp_path):
+        # pre-populate, then save with list-wrapped inputs + clean_before_save=[True]
+        self.NODE().save([self._img(), self._img(), self._img()], str(tmp_path), "frame", False)
+        (count,) = self.NODE().save([self._img()], [str(tmp_path)], ["frame"], [True])
+        assert count == 1
+        assert self._list_pngs(tmp_path) == ["frame_0001.png"]
+
+    def test_save_list_wrapped_empty_directory_returns_zero(self, tmp_path):
+        (count,) = self.NODE().save([self._img()], [""], ["img"], [True])
+        assert count == 0

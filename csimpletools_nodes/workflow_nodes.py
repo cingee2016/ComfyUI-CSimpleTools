@@ -166,7 +166,7 @@ class CSimpleFirstExistingDirectory:
     @classmethod
     def INPUT_TYPES(cls):
         return {
-            "required": {
+            "optional": {
                 "directory1": ("STRING", {"default": "", "multiline": False, "lazy": True}),
                 "directory2": ("STRING", {"default": "", "multiline": False, "lazy": True}),
                 "directory3": ("STRING", {"default": "", "multiline": False, "lazy": True}),
@@ -232,7 +232,7 @@ class CSimpleAnyPassthrough:
 
     CATEGORY = "csimpletools/workflow"
     RETURN_TYPES = (ANY,)
-    RETURN_NAMES = ("value",)
+    RETURN_NAMES = ('*',)
     FUNCTION = "passthrough"
 
     @classmethod
@@ -242,11 +242,11 @@ class CSimpleAnyPassthrough:
                 "value": (ANY,),
             },
             "optional": {
-                "dependency1": (ANY,),
-                "dependency2": (ANY,),
-                "dependency3": (ANY,),
-                "dependency4": (ANY,),
-                "dependency5": (ANY,),
+                "after_1": (ANY,),
+                "after_2": (ANY,),
+                "after_3": (ANY,),
+                "after_4": (ANY,),
+                "after_5": (ANY,),
             },
         }
 

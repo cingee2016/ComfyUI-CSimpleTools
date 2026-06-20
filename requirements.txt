@@ -6,3 +6,4 @@
 
 numpy>=1.21
 torch>=1.13
+pillow>=9.0

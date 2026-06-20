@@ -12,6 +12,8 @@ unit-tested in isolation.
 
 from __future__ import annotations
 
+import os
+
 # ComfyUI image tensors are torch tensors of shape ``[B, H, W, C]`` with values
 # in ``[0, 1]``. We accept them by name and stay stringly-typed here so this
 # module imports cleanly without a real ComfyUI runtime — essential for the
@@ -64,3 +66,106 @@ class CSimpleImageListSize:
 
     def size(self, images):  # noqa: ANN001, ANN202
         return (self._list_size(images),)
+
+
+class CSimpleImageListSave:
+    """Save every image in an image list to a directory.
+
+    Accepts an image list (like :class:`CSimpleImageListSize`, so
+    ``INPUT_IS_LIST`` is set to receive the whole list in one call), a target
+    ``directory``, and a ``filename_prefix``. Each image is written as
+    ``{prefix}_{index:04d}.png`` (index starts at 1), creating the directory if
+    it doesn't exist. Returns the number of images saved as ``count``.
+
+    Being a side-effect node it sets ``OUTPUT_NODE = True`` (so it always stays
+    in the execution graph) and ``IS_CHANGED`` returns ``NaN`` (so it is never
+    satisfied by the output cache — every run re-saves, matching ComfyUI's own
+    SaveImage behaviour).
+    """
+
+    CATEGORY = "csimpletools/image"
+    RETURN_TYPES = ("INT",)
+    RETURN_NAMES = ("count",)
+    FUNCTION = "save"
+    INPUT_IS_LIST = True
+    OUTPUT_NODE = True
+
+    @classmethod
+    def INPUT_TYPES(cls):
+        return {
+            "required": {
+                "images": (IMAGE,),
+                "directory": ("STRING", {"default": "", "multiline": False}),
+                "filename_prefix": ("STRING", {"default": "image", "multiline": False}),
+            },
+        }
+
+    @classmethod
+    def IS_CHANGED(cls, images, directory, filename_prefix):  # noqa: ANN001, ANN206
+        # always re-execute (re-save) regardless of cached outputs
+        return float("NaN")
+
+    def _normalise_images(self, images):
+        """Return a flat list of single-image tensors ``[1,H,W,C]``.
+
+        With ``INPUT_IS_LIST`` set, ``images`` arrives as a Python list where
+        each item may itself be a batched tensor ``[B,H,W,C]``. We split each
+        batch into its individual images so every frame is saved separately.
+        Non-tensor items are skipped.
+        """
+        try:
+            import torch  # local import keeps the module import-side-effect free
+        except ImportError:
+            torch = None  # type: ignore[assignment]
+
+        frames = []
+        if not isinstance(images, (list, tuple)):
+            images = [images]
+        for item in images:
+            if torch is not None and isinstance(item, torch.Tensor):
+                if item.ndim == 4 and item.shape[0] > 0:
+                    for i in range(item.shape[0]):
+                        frames.append(item[i])
+                elif item.ndim == 3:
+                    frames.append(item)
+        return frames
+
+    def _tensor_to_pil(self, tensor):  # noqa: ANN001, ANN202 - pure seam
+        """Convert a single ``[H,W,C]`` float tensor (range [0,1]) to a PIL image."""
+        import numpy as np
+        from PIL import Image as PILImage
+
+        arr = tensor.detach().cpu().float().clamp(0, 1).numpy()
+        arr = (arr * 255.0).round().astype(np.uint8)
+        # PIL expects [H, W, C]
+        channels = arr.shape[-1] if arr.ndim == 3 else 1
+        if channels == 1:
+            arr = arr.squeeze(-1)
+            return PILImage.fromarray(arr, mode="L")
+        return PILImage.fromarray(arr, mode="RGB")
+
+    def _save(self, images, directory, filename_prefix):  # noqa: ANN001, ANN202 - pure seam
+        """Save images to ``directory`` and return the count written.
+
+        Creates ``directory`` if missing. Returns ``0`` (never raises) when the
+        directory is empty, the image list is empty, or PIL is unavailable.
+        """
+        if not directory:
+            return 0
+        os.makedirs(directory, exist_ok=True)
+        frames = self._normalise_images(images)
+        saved = 0
+        try:
+            from PIL import Image as PILImage  # noqa: F401  (guards availability)
+        except ImportError:
+            return 0
+
+        for idx, tensor in enumerate(frames, start=1):
+            pil = self._tensor_to_pil(tensor)
+            filename = f"{filename_prefix}_{idx:04d}.png"
+            pil.save(os.path.join(directory, filename))
+            saved += 1
+        return saved
+
+    def save(self, images, directory, filename_prefix):  # noqa: ANN001, ANN202
+        return (self._save(images, directory, filename_prefix),)

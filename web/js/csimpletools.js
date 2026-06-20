@@ -53,17 +53,42 @@ function findWidget(node, name) {
   return node.widgets.find((w) => w && w.name === name) || null;
 }
 
-/** Collect all variable names defined by Set nodes in the given graph. */
-function collectSetNames(graph) {
+/** Collect all variable names defined by Set nodes in the given graph.
+ *  If `filterType` is a concrete type string, only Sets whose resolved value
+ *  type matches (or is wildcard) are included. */
+function collectSetNames(graph, filterType) {
   const names = new Set();
   if (!graph || !graph._nodes) return names;
   for (const node of graph._nodes) {
-    if (node && node.type === "CSimpleSetNode") {
-      const w = findWidget(node, "name");
-      if (w && w.value) names.add(String(w.value));
+    if (!node || node.type !== "CSimpleSetNode") continue;
+    const w = findWidget(node, "name");
+    if (!w || !w.value) continue;
+    if (filterType && filterType !== "*") {
+      // check the Set's value input type
+      const idx = node.inputs ? node.inputs.findIndex((i) => i && i.name === "value") : -1;
+      const setType = idx >= 0 ? resolveInputType(graph, node, idx) : null;
+      // if Set type is concrete and doesn't match the filter, skip it
+      if (setType && setType !== "*" && setType !== filterType) continue;
     }
+    names.add(String(w.value));
   }
   return names;
+}
+
+/** Determine the concrete type of the downstream input that this Get's output is
+ *  connected to (for filtering the dropdown). Returns a type string or null. */
+function getDownstreamType(graph, getNode) {
+  if (!graph || !getNode.outputs || !getNode.outputs[0]) return null;
+  const links = getNode.outputs[0].links;
+  if (!links || !links.length) return null;
+  const link = graph.links[links[0]];
+  if (!link) return null;
+  const targetNode = graph.getNodeById(link.target_id);
+  if (!targetNode || !targetNode.inputs) return null;
+  const targetSlot = targetNode.inputs[link.target_slot];
+  if (!targetSlot) return null;
+  const t = targetSlot.type;
+  return t && t !== "*" ? t : null;
 }
 
 /** Find the unique Set node whose name matches AND is active (not bypassed/
@@ -124,7 +149,9 @@ function resolveInputType(graph, node, inputSlot) {
 /** Force a Get combo widget to re-read its dynamic options (Vue nudge). */
 function refreshCombo(node, widget) {
   const opts = { get values() {
-    return [...collectSetNames(getGraph())].sort();
+    const graph = getGraph();
+    const filterType = getDownstreamType(graph, node);
+    return [...collectSetNames(graph, filterType)].sort();
   } };
   widget.options = opts;
   const idx = node.widgets.indexOf(widget);
@@ -283,9 +310,13 @@ app.registerExtension({
         this.isVirtualNode = true;
         this.serialize_widgets = true;
 
+        const node = this; // capture for the closure below
         const comboOptions = {
           get values() {
-            return [...collectSetNames(getGraph())].sort();
+            const graph = getGraph();
+            // filter by the type of the downstream input this Get feeds into
+            const filterType = getDownstreamType(graph, node);
+            return [...collectSetNames(graph, filterType)].sort();
           },
         };
         const widget = this.addWidget(
@@ -374,6 +405,15 @@ app.registerExtension({
           if (link) return link;
         }
         return null;
+      }
+
+      onConnectionsChange() {
+        if (app.configuringGraph) return;
+        // output connection changed -> downstream type may have changed, so
+        // re-filter the dropdown and re-sync the output type.
+        this._syncOutputType();
+        const w = findWidget(this, "name");
+        if (w && w._csimpleRefresh) w._csimpleRefresh();
       }
 
       onAdded() {

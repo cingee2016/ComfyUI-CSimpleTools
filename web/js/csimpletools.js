@@ -3,43 +3,47 @@
  *
  * Two concerns, sharing one robust hook-independent runtime:
  *
- * 1. CSimpleAnyPassthrough / CSimpleSetVariable / CSimpleUpdateVariable /
- *    CSimpleGetVariable — relabel/recolour each node's OUTPUT slot to a
- *    resolved type (so wiring a STRING in shows "STRING" on the output, etc.).
- * 2. Variable-node extras: auto title ("Set_xxx"/"Get_xxx"/"Update_xxx"),
- *    a live dropdown on Get listing every Set/Update variable name, and
- *    auto-renaming (Set/Update) on duplicate to keep variable names unique.
+ * 1. CSimpleAnyPassthrough / CSimpleSetVariable / CSimpleGetVariable —
+ *    relabel/recolour each node's OUTPUT slot to a resolved type (so wiring a
+ *    STRING in shows "STRING" on the output, etc.).
+ * 2. Variable-node extras: auto title ("Set_xxx"/"Get_xxx"), a live dropdown on
+ *    Get listing every Set variable name, auto-renaming (Set) on duplicate to
+ *    keep variable names unique, and — crucially — making Get a graph
+ *    redirection so its output resolves to the matching Set's value.
  *
- * Why this structure: on the new Vue frontend the per-node hooks
+ * Get redirection (the key mechanism): ComfyUI only guarantees node ordering via
+ * wired edges, and the value must come from the Set. So Get overrides
+ * getInputLink to return the matching Set's `value` output link. That makes the
+ * Set a real ancestor of Get (forcing it to run first) and drives the value —
+ * without the user having to draw a wire. When no Set matches (bypassed/muted),
+ * getInputLink returns null and the backend Get.get() runs, returning None.
+ *
+ * Why the hook-independent runtime: on the new Vue frontend the per-node hooks
  * (nodeCreated / loadedGraphNode / onConnectionsChange) are not reliably fired
- * for freshly-created nodes. So instead we:
- *   - run a low-frequency (500ms) sweep that attaches to any relevant node
- *     found in the graph (idempotent),
- *   - each attached node polls its watched input's link id + its name-widget
- *     value every animation frame and re-syncs on change.
- * This makes the feature independent of which hooks the frontend fires.
+ * for freshly-created nodes. So we run a low-frequency (500ms) sweep that
+ * attaches to any relevant node (idempotent), and each attached node polls its
+ * watched input's link id + its name-widget value every animation frame and
+ * re-syncs on change.
  */
 import { app } from "/scripts/app.js";
 
 const EXTENSION_ID = "comfyui.csimpletools";
 
 // Per-node-type configuration.
-//   watchInput  — the input whose connection drives the output type (null for
-//                 Get, which derives its type from the matched Set node).
+//   watchInput  — input whose connection drives the output type (null for Get,
+//                 which derives type from the matched Set).
 //   titlePrefix — auto-title prefix (null = no auto-title).
 //   nameWidget  — the widget holding the variable name (drives title + dropdown).
 //   dropdown    — this node has a variable-name dropdown to populate.
-//   uniqueName  — enforce name uniqueness across Set+Update on paste/duplicate.
-//   typeFromVar — output type comes from the Set/Update node whose name matches
-//                 this node's selected variable (used by Get).
+//   uniqueName  — enforce name uniqueness across Set nodes on paste/duplicate.
+//   redirect    — this node redirects its output to the matched Set node.
 const NODE_CONFIGS = {
   CSimpleAnyPassthrough: { watchInput: "value", titlePrefix: null },
   CSimpleSetVariable: { watchInput: "value", titlePrefix: "Set", nameWidget: "name", uniqueName: true },
-  CSimpleUpdateVariable: { watchInput: "value", titlePrefix: "Update", nameWidget: "name", uniqueName: true },
-  CSimpleGetVariable: { watchInput: null, titlePrefix: "Get", nameWidget: "variable", dropdown: true, typeFromVar: true },
+  CSimpleGetVariable: { watchInput: null, titlePrefix: "Get", nameWidget: "variable", dropdown: true, redirect: true },
 };
 
-const VARIABLE_SOURCE_NODES = ["CSimpleSetVariable", "CSimpleUpdateVariable"];
+const SET_NODE = "CSimpleSetVariable";
 
 /** Get the active graph robustly across frontends. */
 function getGraph() {
@@ -108,21 +112,27 @@ function findWidget(node, name) {
   return node.widgets.find((w) => w && w.name === name) || null;
 }
 
-/** Find the Set/Update node whose name widget equals the given variable name. */
-function findVariableSourceNode(graph, variableName) {
+/** Find the unique Set node whose name widget equals the given variable name.
+ *  Returns null if none matches (multiple is treated as none — names are
+ *  supposed to be unique). */
+function findSetNode(graph, variableName) {
   if (!graph || !graph._nodes || !variableName) {
     return null;
   }
+  let match = null;
   for (const node of graph._nodes) {
-    if (node && VARIABLE_SOURCE_NODES.includes(node.type)) {
-      const cfg = NODE_CONFIGS[node.type];
-      const w = findWidget(node, cfg.nameWidget);
+    if (node && node.type === SET_NODE) {
+      const w = findWidget(node, "name");
       if (w && String(w.value) === variableName) {
-        return node;
+        if (match !== null) {
+          // duplicate name -> ambiguous, bail (frontend should prevent this)
+          return null;
+        }
+        match = node;
       }
     }
   }
-  return null;
+  return match;
 }
 
 /** Re-sync the output slot type/label per the node's config. */
@@ -135,16 +145,15 @@ function syncOutputType(node, cfg) {
     return;
   }
   let resolved = null;
-  if (cfg.typeFromVar) {
-    // Get: type comes from the Set/Update node that defines the chosen variable.
+  if (cfg.redirect) {
+    // Get: type comes from the matched Set node's value input.
     const w = findWidget(node, cfg.nameWidget);
     const varName = w ? String(w.value || "") : "";
-    const source = findVariableSourceNode(graph, varName);
-    if (source) {
-      const srcCfg = NODE_CONFIGS[source.type];
-      const idx = findInput(source, srcCfg.watchInput);
+    const setNode = findSetNode(graph, varName);
+    if (setNode) {
+      const idx = findInput(setNode, "value");
       if (idx >= 0) {
-        resolved = resolveInputType(graph, source, idx);
+        resolved = resolveInputType(graph, setNode, idx);
       }
     }
   } else if (cfg.watchInput) {
@@ -180,7 +189,7 @@ function syncTitle(node, cfg) {
   }
 }
 
-/** Collect all variable names defined by Set/Update nodes in the graph. */
+/** Collect all variable names defined by Set nodes in the graph. */
 function collectVariableNames() {
   const graph = getGraph();
   if (!graph || !graph._nodes) {
@@ -188,9 +197,8 @@ function collectVariableNames() {
   }
   const names = new Set();
   for (const node of graph._nodes) {
-    if (node && VARIABLE_SOURCE_NODES.includes(node.type)) {
-      const cfg = NODE_CONFIGS[node.type];
-      const w = findWidget(node, cfg.nameWidget);
+    if (node && node.type === SET_NODE) {
+      const w = findWidget(node, "name");
       if (w && w.value) {
         names.add(String(w.value));
       }
@@ -201,9 +209,7 @@ function collectVariableNames() {
 
 /**
  * Convert Get's `variable` text widget into a real combo (dropdown) whose
- * options are recomputed live from the Set/Update nodes in the graph.
- * ComfyUI renders a ("STRING", {}) input as a plain text box; to get a
- * selectable dropdown we replace it with a combo widget. Idempotent.
+ * options are recomputed live from the Set nodes in the graph. Idempotent.
  */
 function ensureComboDropdown(node, cfg) {
   if (!cfg.dropdown || node.__csimpleComboReady) {
@@ -211,12 +217,10 @@ function ensureComboDropdown(node, cfg) {
   }
   const existing = findWidget(node, cfg.nameWidget);
   const initialValue = existing ? String(existing.value || "") : "";
-  // Remove the auto-created text widget(s) with this name so we own the slot.
   if (node.widgets) {
     node.widgets = node.widgets.filter((w) => !w || w.name !== cfg.nameWidget);
   }
   const comboOptions = {
-    // live getter: recomputed every time the dropdown opens
     get values() {
       return collectVariableNames();
     },
@@ -226,14 +230,11 @@ function ensureComboDropdown(node, cfg) {
     cfg.nameWidget,
     initialValue,
     () => {
-      // value changed (user picked an option or typed) -> re-sync
       syncTitle(node, cfg);
       syncOutputType(node, cfg);
     },
     comboOptions
   );
-  // Fresh options object (live getter preserved) + remove/re-add to force Vue
-  // re-extraction of the option list (mirrors KJNodes' approach).
   combo._csimpleRefresh = () => {
     const opts = { get values() {
       return collectVariableNames();
@@ -248,7 +249,7 @@ function ensureComboDropdown(node, cfg) {
   node.__csimpleComboReady = true;
 }
 
-/** Collect existing variable names from sibling Set/Update nodes (excl. node). */
+/** Collect existing variable names from sibling Set nodes (excl. node). */
 function existingNames(graph, exceptNode) {
   const names = new Set();
   if (!graph || !graph._nodes) {
@@ -258,9 +259,8 @@ function existingNames(graph, exceptNode) {
     if (node === exceptNode) {
       continue;
     }
-    if (node && VARIABLE_SOURCE_NODES.includes(node.type)) {
-      const cfg = NODE_CONFIGS[node.type];
-      const w = findWidget(node, cfg.nameWidget);
+    if (node && node.type === SET_NODE) {
+      const w = findWidget(node, "name");
       if (w && w.value) {
         names.add(String(w.value));
       }
@@ -271,8 +271,8 @@ function existingNames(graph, exceptNode) {
 
 /**
  * Enforce a unique variable name on the node, appending _0, _1, ... on clash.
- * Returns true if the name was changed. Strips a trailing _N first only when
- * the node was just added (paste/clone), to avoid FOO_0_1_2 snowball.
+ * Strips a trailing _N first only when the node was just added (paste/clone),
+ * to avoid FOO_0_1_2 snowball.
  */
 function validateName(node, cfg, justAdded) {
   const w = findWidget(node, cfg.nameWidget);
@@ -295,6 +295,34 @@ function validateName(node, cfg, justAdded) {
   return true;
 }
 
+/**
+ * Install the getInputLink redirection on a Get node. When ComfyUI asks for the
+ * link feeding a downstream node from this Get's output, return the matching
+ * Set's `value` input link instead. That makes the Set an ancestor of every Get
+ * consumer -> Set runs first + its value flows through.
+ */
+function installRedirection(node) {
+  if (node.__csimpleRedirectInstalled) {
+    return;
+  }
+  node.__csimpleRedirectInstalled = true;
+  node.getInputLink = function (slot) {
+    const graph = this.graph || getGraph();
+    const w = findWidget(this, "variable");
+    const varName = w ? String(w.value || "") : "";
+    const setter = findSetNode(graph, varName);
+    if (!setter || !setter.inputs || !setter.inputs[slot]) {
+      return null;
+    }
+    const slotInfo = setter.inputs[slot];
+    if (!slotInfo || slotInfo.link == null) {
+      return null;
+    }
+    const link = graph.links[slotInfo.link];
+    return link || null;
+  };
+}
+
 /** Attach all behaviour to a node instance (idempotent). */
 function attach(node, cfg) {
   if (!node || node.__csimpleAttached) {
@@ -302,9 +330,11 @@ function attach(node, cfg) {
   }
   node.__csimpleAttached = true;
 
-  // Get node: turn the text widget into a live combo dropdown first.
   if (cfg.dropdown) {
     ensureComboDropdown(node, cfg);
+  }
+  if (cfg.redirect) {
+    installRedirection(node);
   }
 
   const originalOnConnectionsChange = node.onConnectionsChange;
@@ -316,7 +346,6 @@ function attach(node, cfg) {
     return result;
   };
 
-  // Uniqueness check on paste/clone (run after the node is in the graph).
   node._csimpleJustAdded = true;
   if (cfg.uniqueName) {
     setTimeout(() => {
@@ -328,39 +357,31 @@ function attach(node, cfg) {
     }, 0);
   }
 
-  // Poll every animation frame: re-sync output type when the watched input's
-  // link changes OR (for Get) when the selected variable / its source changes;
-  // re-sync title when the name widget changes; refresh the dropdown options.
-  // Cheap and self-stops on node removal.
+  // Poll every animation frame: re-sync on input-link or name change.
   let lastLink = null;
   let lastName = null;
-  let lastSourceType = null;
+  let lastSrcType = null;
   const poll = () => {
     if (!node.graph) {
-      return; // node removed from canvas
+      return; // node removed
     }
-    // link change (Set/Update/Passthrough)
     const slot = cfg.watchInput ? findInput(node, cfg.watchInput) : -1;
     const currentLink = slot >= 0 && node.inputs[slot] ? node.inputs[slot].link : null;
     if (currentLink !== lastLink) {
       lastLink = currentLink;
       syncOutputType(node, cfg);
     }
-    // Get: also react when the resolved source-node type changes (e.g. Set's
-    // input rewired) even if our own selection didn't.
-    if (cfg.typeFromVar) {
+    if (cfg.redirect) {
       const w = findWidget(node, cfg.nameWidget);
       const varName = w ? String(w.value || "") : "";
-      const source = findVariableSourceNode(getGraph(), varName);
-      const srcSlot = source && NODE_CONFIGS[source.type].watchInput
-        ? findInput(source, NODE_CONFIGS[source.type].watchInput) : -1;
-      const srcType = (srcSlot >= 0) ? resolveInputType(getGraph(), source, srcSlot) : null;
-      if (srcType !== lastSourceType) {
-        lastSourceType = srcType;
+      const setNode = findSetNode(getGraph(), varName);
+      const setSlot = setNode ? findInput(setNode, "value") : -1;
+      const srcType = setSlot >= 0 ? resolveInputType(getGraph(), setNode, setSlot) : null;
+      if (srcType !== lastSrcType) {
+        lastSrcType = srcType;
         syncOutputType(node, cfg);
       }
     }
-    // name widget change -> title + dropdown refresh
     const w = findWidget(node, cfg.nameWidget);
     const currentName = w ? String(w.value) : null;
     if (currentName !== lastName) {
@@ -407,12 +428,9 @@ app.registerExtension({
   },
 
   async setup() {
-    // Initial sweeps at increasing delays (graph may not be populated yet).
     setTimeout(attachAllInGraph, 0);
     setTimeout(attachAllInGraph, 128);
     setTimeout(attachAllInGraph, 512);
-    // Continuously sweep so nodes created later (dragged onto the canvas) get
-    // attached even if nodeCreated/loadedGraphNode don't fire on this frontend.
     setInterval(attachAllInGraph, 500);
   },
 });

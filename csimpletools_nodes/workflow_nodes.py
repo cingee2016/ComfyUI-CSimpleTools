@@ -78,13 +78,17 @@ class CSimpleDirectoryClean:
     is deleted and the path is returned unchanged — the node never raises, so a
     bad path can't crash a running workflow.
 
-    This node has destructive side effects, so ``OUTPUT_NODE = True`` is set:
-    ComfyUI only guarantees execution of nodes that are either connected into a
-    chain reaching a real output node OR are themselves marked as outputs.
-    Without this flag, a ``Directory Clean`` node whose ``directory`` output is
-    not consumed downstream would be pruned from the execution graph and its
-    ``clean()`` would silently never run — e.g. only the first of several such
-    nodes firing while the rest get skipped.
+    This node has destructive side effects, so it must always re-execute:
+    * ``OUTPUT_NODE = True`` — so ComfyUI keeps it in the execution graph even
+      when its ``directory`` output isn't consumed downstream.
+    * ``IS_CHANGED`` returns ``float("NaN")`` — ComfyUI caches node outputs by
+      an input signature that includes ``IS_CHANGED``'s return value; nodes
+      without ``IS_CHANGED`` get a constant key, so re-running the same
+      ``directory`` (e.g. several Clean nodes with different but stable paths,
+      or re-running the prompt) hits the cache and is *skipped* — files don't
+      get cleaned again. NaN never equals itself, so the cache key never
+      matches and the node always runs. This mirrors how ComfyUI's own
+      side-effect nodes (e.g. SaveImage) opt out of caching.
     """
 
     CATEGORY = "csimpletools/workflow"
@@ -92,6 +96,11 @@ class CSimpleDirectoryClean:
     RETURN_NAMES = ("directory",)
     FUNCTION = "clean"
     OUTPUT_NODE = True
+
+    @classmethod
+    def IS_CHANGED(cls, directory):  # noqa: ANN001, ANN206 - ComfyUI hook signature
+        # float("NaN") != float("NaN") -> cache key never matches -> always re-execute.
+        return float("NaN")
 
     @classmethod
     def INPUT_TYPES(cls):

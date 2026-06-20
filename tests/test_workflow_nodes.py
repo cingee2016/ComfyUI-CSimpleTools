@@ -132,6 +132,19 @@ class TestCSimpleDirectoryClean:
         # it gets pruned from the execution graph and never runs.
         assert self.NODE.OUTPUT_NODE is True
 
+    def test_is_changed_always_force_rerun(self):
+        # ComfyUI caches outputs by a key built from the IS_CHANGED return value.
+        # NaN != NaN, so returning it makes the key never match a cached entry,
+        # forcing the node to re-execute on every run (it deletes files, so it
+        # must not be skipped even when the directory string is unchanged).
+        import math
+
+        value = self.NODE.IS_CHANGED("/some/dir")
+        assert isinstance(value, float)
+        assert math.isnan(value)
+        # NaN is never equal to itself — the cache-invalidation contract.
+        assert value != value
+
     # -- helpers ------------------------------------------------------------
     def _make_files(self, dir_path, names):
         for name in names:

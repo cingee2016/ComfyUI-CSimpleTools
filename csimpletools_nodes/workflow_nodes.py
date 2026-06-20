@@ -166,11 +166,11 @@ class CSimpleFirstExistingDirectory:
     def INPUT_TYPES(cls):
         return {
             "required": {
-                "directory1": ("STRING", {"default": "", "multiline": False}),
-                "directory2": ("STRING", {"default": "", "multiline": False}),
-                "directory3": ("STRING", {"default": "", "multiline": False}),
-                "directory4": ("STRING", {"default": "", "multiline": False}),
-                "directory5": ("STRING", {"default": "", "multiline": False}),
+                "directory1": ("STRING", {"default": "", "multiline": False, "lazy": True}),
+                "directory2": ("STRING", {"default": "", "multiline": False, "lazy": True}),
+                "directory3": ("STRING", {"default": "", "multiline": False, "lazy": True}),
+                "directory4": ("STRING", {"default": "", "multiline": False, "lazy": True}),
+                "directory5": ("STRING", {"default": "", "multiline": False, "lazy": True}),
             },
         }
 

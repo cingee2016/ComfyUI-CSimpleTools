@@ -269,7 +269,7 @@ app.registerExtension({
             this.outputs[0].name = type;
           }
         } else if (side === LiteGraph.INPUT && !connected) {
-          this.inputs[slot].Type = "*";
+          this.inputs[slot].type = "*";
           this.inputs[slot].name = "*";
           this.outputs[0].type = "*";
           this.outputs[0].name = "*";

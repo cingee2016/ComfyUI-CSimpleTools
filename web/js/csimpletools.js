@@ -271,6 +271,10 @@ app.registerExtension({
         );
         widget._csimpleRefresh = () => refreshCombo(this, widget);
 
+        // optional default input — used as fallback when no active Set is found
+        // (e.g. Set is bypassed/muted). Wire a constant here to avoid downstream
+        // "required input missing" errors when Set is disabled.
+        this.addInput("default", "*");
         this.addOutput("value", "*");
       }
 
@@ -286,10 +290,19 @@ app.registerExtension({
         const name = w ? String(w.value || "") : "";
         const setter = findSetNode(graph, name);
         let type = "*";
+        // try Set first
         if (setter && setter.inputs) {
           const idx = setter.inputs.findIndex((i) => i && i.name === "value");
           if (idx >= 0) {
             const r = resolveInputType(graph, setter, idx);
+            if (r) type = r;
+          }
+        }
+        // fall back to default input's type
+        if (type === "*") {
+          const dIdx = this.inputs.findIndex((i) => i && i.name === "default");
+          if (dIdx >= 0) {
+            const r = resolveInputType(graph, this, dIdx);
             if (r) type = r;
           }
         }
@@ -304,19 +317,32 @@ app.registerExtension({
 
       /**
        * THE KEY MECHANISM: redirect this node's output to the matching Set's
-       * `value` input link. Called by LiteGraph during graphToPrompt, so the
-       * Set becomes the real value source and is ordered first. Returns null
-       * when no Set matches (output resolves to nothing).
+       * `value` input link (so the Set runs first and drives the value). If no
+       * active Set is found (bypassed/muted/absent), fall back to the Get's own
+       * `default` input link — that way wiring a constant to `default` gives a
+       * clean fallback value instead of a downstream "required input missing"
+       * error. Returns null only when neither Set nor default resolves.
        */
       getInputLink(slot) {
         const graph = this.graph || getGraph();
         const w = findWidget(this, "variable");
         const name = w ? String(w.value || "") : "";
         const setter = findSetNode(graph, name);
-        if (!setter || !setter.inputs || !setter.inputs[slot]) return null;
-        const slotInfo = setter.inputs[slot];
-        if (!slotInfo || slotInfo.link == null) return null;
-        return graph.links[slotInfo.link] || null;
+        // try Set's value input link
+        if (setter && setter.inputs && setter.inputs[slot]) {
+          const slotInfo = setter.inputs[slot];
+          if (slotInfo && slotInfo.link != null) {
+            const link = graph.links[slotInfo.link];
+            if (link) return link;
+          }
+        }
+        // fallback: Get's own `default` input link
+        const defIdx = this.inputs.findIndex((i) => i && i.name === "default");
+        if (defIdx >= 0 && this.inputs[defIdx] && this.inputs[defIdx].link != null) {
+          const link = graph.links[this.inputs[defIdx].link];
+          if (link) return link;
+        }
+        return null;
       }
 
       onAdded() {

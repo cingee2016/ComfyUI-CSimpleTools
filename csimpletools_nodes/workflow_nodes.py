@@ -176,10 +176,22 @@ class CSimpleFirstExistingDirectory:
         }
 
     # 【关键修复】新增懒输入状态检查方法，告诉框架必须加载全部5个目录输入
-    @classmethod
-    def check_lazy_status(cls, directory1=None, directory2=None, directory3=None, directory4=None, directory5=None):
-        # 返回所有懒输入名称，强制框架等待上游全部求值完成再进入pick
-        return ["directory1", "directory2", "directory3", "directory4", "directory5"]
+    def check_lazy_status(self, directory1=None, directory2=None, directory3=None, directory4=None, directory5=None):
+        need = []
+        # value 可选，有连线才求值；无连线也允许直接返回 None
+        if directory1 is not None:
+            need.append("directory1")
+        # 仅当对应端口有连线（参数不为None）才加入求值列表
+        if directory2 is not None:
+            need.append("directory2")
+        if directory3 is not None:
+            need.append("directory3")
+        if directory4 is not None:
+            need.append("directory4")
+        if directory5 is not None:
+            need.append("aftedirectory5r_4")
+        return need
+    
 
     def _is_usable_directory(self, directory):  # noqa: ANN001, ANN202 - pure seam
         """True iff ``directory`` exists, is a directory, and is non-empty.
@@ -248,11 +260,24 @@ class CSimpleAnyPassthrough:
             },
         }
     
-    # 【关键修复】新增懒输入状态检查方法，告诉框架必须加载全部5个目录输入
-    @classmethod
-    def check_lazy_status(cls, value=None, after_1=None, after_2=None, after_3=None, after_4=None, after_5=None):
-        # 返回所有懒输入名称，强制框架等待上游全部求值完成再进入pick
-        return ["value", "after_1", "after_2", "after_3", "after_4", "after_5"]
+    # 【关键修复】新增懒输入状态检查方法
+    def check_lazy_status(self, value=None, after_1=None, after_2=None, after_3=None, after_4=None, after_5=None):
+        need = []
+        # value 可选，有连线才求值；无连线也允许直接返回 None
+        if value is not None:
+            need.append("value")
+        # 仅当对应端口有连线（参数不为None）才加入求值列表
+        if after_1 is not None:
+            need.append("after_1")
+        if after_2 is not None:
+            need.append("after_2")
+        if after_3 is not None:
+            need.append("after_3")
+        if after_4 is not None:
+            need.append("after_4")
+        if after_5 is not None:
+            need.append("after_5")
+        return need
 
     def passthrough(
         self, value=None, after_1=None, after_2=None, after_3=None, after_4=None, after_5=None

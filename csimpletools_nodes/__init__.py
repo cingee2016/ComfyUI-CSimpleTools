@@ -15,7 +15,6 @@ from csimpletools_nodes.image_nodes import (
     CSimpleImageListSize,
     CSimpleImageSave,
 )
-from csimpletools_nodes.variable_nodes import CSimpleGetVariable, CSimpleSetVariable
 from csimpletools_nodes.workflow_nodes import (
     CSimpleAnyPassthrough,
     CSimpleDirectoryClean,
@@ -32,8 +31,6 @@ NODE_CLASS_MAPPINGS = {
     "CSimpleDirectoryClean": CSimpleDirectoryClean,
     "CSimpleFirstExistingDirectory": CSimpleFirstExistingDirectory,
     "CSimpleAnyPassthrough": CSimpleAnyPassthrough,
-    "CSimpleSetVariable": CSimpleSetVariable,
-    "CSimpleGetVariable": CSimpleGetVariable,
 }
 
 NODE_DISPLAY_NAME_MAPPINGS = {
@@ -45,8 +42,6 @@ NODE_DISPLAY_NAME_MAPPINGS = {
     "CSimpleDirectoryClean": "CSimple Directory Clean",
     "CSimpleFirstExistingDirectory": "CSimple First Existing Directory",
     "CSimpleAnyPassthrough": "CSimple Any Passthrough",
-    "CSimpleSetVariable": "CSimple Set Variable",
-    "CSimpleGetVariable": "CSimple Get Variable",
 }
 
 __all__ = ["NODE_CLASS_MAPPINGS", "NODE_DISPLAY_NAME_MAPPINGS"]

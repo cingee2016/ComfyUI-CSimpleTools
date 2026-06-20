@@ -30,4 +30,20 @@ from csimpletools_nodes import NODE_CLASS_MAPPINGS, NODE_DISPLAY_NAME_MAPPINGS  
 # the plugin root. Set to ``None`` once the JS side is dropped if it is unused.
 WEB_DIRECTORY = "./web"
 
+# Reset the variable registry at the start of every prompt so stored values
+# don't leak between runs. add_on_prompt_handler fires once per submitted prompt
+# (before validation/execution). If the API is unavailable we silently skip —
+# the registry is still functionally usable, just not cleared between runs.
+try:
+    from server import PromptServer
+
+    from csimpletools_nodes.variable_nodes import _VARIABLES
+
+    def _clear_variables(_data):  # noqa: ANN001
+        _VARIABLES.clear()
+
+    PromptServer.instance.add_on_prompt_handler(_clear_variables)
+except Exception:
+    pass
+
 __all__ = ["NODE_CLASS_MAPPINGS", "NODE_DISPLAY_NAME_MAPPINGS", "WEB_DIRECTORY"]

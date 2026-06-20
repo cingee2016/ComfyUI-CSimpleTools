@@ -88,6 +88,8 @@ function getDownstreamType(graph, getNode) {
   const targetSlot = targetNode.inputs[link.target_slot];
   if (!targetSlot) return null;
   const t = targetSlot.type;
+  console.log("[CSimpleTools] getDownstreamType: target=", targetNode.type,
+    "slot=", link.target_slot, "slotType=", t);
   return t && t !== "*" ? t : null;
 }
 
@@ -352,12 +354,13 @@ app.registerExtension({
         const name = w ? String(w.value || "") : "";
         const setter = findSetNode(graph, name);
         let type = "*";
+        let source = "none";
         // try Set first
         if (setter && setter.inputs) {
           const idx = setter.inputs.findIndex((i) => i && i.name === "value");
           if (idx >= 0) {
             const r = resolveInputType(graph, setter, idx);
-            if (r) type = r;
+            if (r) { type = r; source = "set"; }
           }
         }
         // fall back to default input's type
@@ -365,9 +368,12 @@ app.registerExtension({
           const dIdx = this.inputs.findIndex((i) => i && i.name === "default");
           if (dIdx >= 0) {
             const r = resolveInputType(graph, this, dIdx);
-            if (r) type = r;
+            if (r) { type = r; source = "default"; }
           }
         }
+        console.log("[CSimpleTools] Get", this.id, "_syncOutputType: name=", name,
+          "setter=", setter ? setter.id : null, "source=", source, "type=", type,
+          "current=", this.outputs[0] ? this.outputs[0].type : "?");
         const out = this.outputs[0];
         if (out.type !== type || out.name !== type) {
           out.type = type;

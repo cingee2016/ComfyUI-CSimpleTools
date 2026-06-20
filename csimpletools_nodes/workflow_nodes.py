@@ -238,8 +238,6 @@ class CSimpleAnyPassthrough:
     @classmethod
     def INPUT_TYPES(cls):
         return {
-            "required": {
-            },
             "optional": {
                 "value": (ANY, {"lazy": True}),
                 "after_1": (ANY, {"lazy": True}),

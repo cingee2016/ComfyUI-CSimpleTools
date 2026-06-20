@@ -251,10 +251,10 @@ class CSimpleAnyPassthrough:
         }
 
     def passthrough(
-        self, value, dependency1=None, dependency2=None, dependency3=None, dependency4=None, dependency5=None
+        self, value, after_1=None, after_2=None, after_3=None, after_4=None, after_5=None
     ):  # noqa: ANN001
         # dependency* are intentionally ignored; they only exist to create
         # edges in the execution graph. Returning value unchanged keeps the
         # upstream type intact.
-        del dependency1, dependency2, dependency3, dependency4, dependency5
+        del after_1, after_2, after_3, after_4, after_5
         return (value,)

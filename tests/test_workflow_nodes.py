@@ -258,10 +258,10 @@ class TestCSimpleFirstExistingDirectory:
         assert value != value  # NaN != NaN: cache-invalidation contract
 
     def test_input_types_structure(self):
-        required = self.NODE.INPUT_TYPES()["required"]
-        assert {"directory1", "directory2", "directory3", "directory4", "directory5"} <= set(required)
+        optional = self.NODE.INPUT_TYPES()["optional"]
+        assert {"directory1", "directory2", "directory3", "directory4", "directory5"} <= set(optional)
         for slot in ("directory1", "directory2", "directory3", "directory4", "directory5"):
-            assert required[slot][0] == "STRING"
+            assert optional[slot][0] == "STRING"
 
     # -- helpers ------------------------------------------------------------
     def _non_empty_dir(self, tmp_path, name):
@@ -404,14 +404,13 @@ class TestCSimpleAnyPassthrough:
 
     def test_input_types_structure(self):
         input_types = self.NODE.INPUT_TYPES()
-        required = input_types["required"]
         optional = input_types["optional"]
-        # value is the required passthrough input, wildcard type
-        assert required["value"] == ("*",)
-        # dependencies are optional topology pins, wildcard type
-        assert {"dependency1", "dependency2", "dependency3", "dependency4", "dependency5"} <= set(optional)
-        for slot in ("dependency1", "dependency2", "dependency3", "dependency4", "dependency5"):
-            assert optional[slot] == ("*",)
+        # value is the passthrough input, wildcard type
+        assert optional["value"][0] == "*"
+        # after_1..5 are the optional topology pins, wildcard type
+        assert {"after_1", "after_2", "after_3", "after_4", "after_5"} <= set(optional)
+        for slot in ("after_1", "after_2", "after_3", "after_4", "after_5"):
+            assert optional[slot][0] == "*"
 
     # -- behaviour ----------------------------------------------------------
     @pytest.mark.parametrize("value", [42, "a string", 3.14, True, None, [1, 2, 3], {"k": "v"}])

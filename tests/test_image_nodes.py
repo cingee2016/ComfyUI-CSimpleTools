@@ -15,6 +15,7 @@ from csimpletools_nodes.image_nodes import (
     CSimpleImageListLoad,
     CSimpleImageListSave,
     CSimpleImageListSize,
+    CSimpleImageSave,
 )
 
 
@@ -471,3 +472,144 @@ class TestCSimpleImageListLoad:
         (tmp_path / "bad.png").write_bytes(b"not really a png")
         images = self._load(str(tmp_path))
         assert len(images) == 1  # corrupt file skipped, good one loaded
+
+
+class TestCSimpleImageSave:
+    NODE = CSimpleImageSave
+
+    # -- contract -----------------------------------------------------------
+    def test_category(self):
+        assert self.NODE.CATEGORY == "csimpletools/image"
+
+    def test_return_types(self):
+        assert self.NODE.RETURN_TYPES == ("IMAGE",)
+
+    def test_return_names(self):
+        assert self.NODE.RETURN_NAMES == ("image",)
+
+    def test_function_name(self):
+        assert self.NODE.FUNCTION == "save"
+
+    def test_is_output_node(self):
+        assert self.NODE.OUTPUT_NODE is True
+
+    def test_input_types_structure(self):
+        required = self.NODE.INPUT_TYPES()["required"]
+        assert {"image", "directory", "filename_prefix"} <= set(required)
+        assert required["image"] == ("IMAGE",)
+        assert required["directory"][0] == "STRING"
+        assert required["filename_prefix"][0] == "STRING"
+
+    def test_is_changed_forces_rerun(self):
+        import math
+
+        value = self.NODE.IS_CHANGED(self._img(), "/some/dir", "prefix")
+        assert isinstance(value, float)
+        assert math.isnan(value)
+        assert value != value
+
+    # -- helpers ------------------------------------------------------------
+    def _img(self, batch=1):
+        return torch.zeros(batch, 4, 4, 3, dtype=torch.float32)
+
+    def _list_pngs(self, directory):
+        import os
+
+        return sorted(f for f in os.listdir(directory) if f.endswith(".png"))
+
+    # -- behaviour: passthrough --------------------------------------------
+    def test_save_passes_image_through_unchanged(self, tmp_path):
+        image = self._img()
+        (result,) = self.NODE().save(image, str(tmp_path), "img")
+        assert result is image  # exact same object
+
+    def test_save_batch_passthrough_preserved(self, tmp_path):
+        image = self._img(batch=3)
+        (result,) = self.NODE().save(image, str(tmp_path), "img")
+        assert result is image
+        assert result.shape == (3, 4, 4, 3)
+
+    # -- behaviour: conflict-incrementing index (no overwrite) -------------
+    def test_save_starts_at_index_1(self, tmp_path):
+        self.NODE().save(self._img(), str(tmp_path), "frame")
+        assert self._list_pngs(tmp_path) == ["frame_00001.png"]
+
+    def test_save_no_overwrite_skips_existing(self, tmp_path):
+        # pre-create frame_00001.png so the save must move to index 2
+        (tmp_path / "frame_00001.png").write_bytes(b"existing")
+        (result,) = self.NODE().save(self._img(), str(tmp_path), "frame")
+        files = self._list_pngs(tmp_path)
+        assert files == ["frame_00001.png", "frame_00002.png"]
+        # the pre-existing file is untouched (still the placeholder bytes)
+        assert (tmp_path / "frame_00001.png").read_bytes() == b"existing"
+        assert result is not None  # passthrough unaffected
+
+    def test_save_fills_gap_after_removed_file(self, tmp_path):
+        # indices 1 and 3 exist; a single save should pick the first free = 2
+        (tmp_path / "frame_00001.png").write_bytes(b"x")
+        (tmp_path / "frame_00003.png").write_bytes(b"x")
+        self.NODE().save(self._img(), str(tmp_path), "frame")
+        assert "frame_00002.png" in self._list_pngs(tmp_path)
+        assert "frame_00004.png" not in self._list_pngs(tmp_path)
+
+    def test_save_batch_assigns_unique_indices(self, tmp_path):
+        # a 3-image batch must produce 3 distinct, sequential, non-colliding files
+        self.NODE().save(self._img(batch=3), str(tmp_path), "x")
+        assert self._list_pngs(tmp_path) == ["x_00001.png", "x_00002.png", "x_00003.png"]
+
+    def test_save_batch_skips_existing_indices(self, tmp_path):
+        # existing files 1,2 -> batch of 2 must save to 3,4 (never overwrite)
+        (tmp_path / "img_00001.png").write_bytes(b"a")
+        (tmp_path / "img_00002.png").write_bytes(b"b")
+        self.NODE().save(self._img(batch=2), str(tmp_path), "img")
+        files = self._list_pngs(tmp_path)
+        assert files == ["img_00001.png", "img_00002.png", "img_00003.png", "img_00004.png"]
+        # originals untouched
+        assert (tmp_path / "img_00001.png").read_bytes() == b"a"
+
+    def test_save_rerun_does_not_overwrite(self, tmp_path):
+        # run once -> 1 file; run again with same args -> second file at index 2
+        self.NODE().save(self._img(), str(tmp_path), "frame")
+        self.NODE().save(self._img(), str(tmp_path), "frame")
+        assert self._list_pngs(tmp_path) == ["frame_00001.png", "frame_00002.png"]
+
+    # -- behaviour: directory handling -------------------------------------
+    def test_save_creates_missing_directory(self, tmp_path):
+        target = tmp_path / "out" / "sub"
+        self.NODE().save(self._img(), str(target), "img")
+        assert target.is_dir()
+        assert self._list_pngs(target) == ["img_00001.png"]
+
+    def test_save_empty_directory_still_passthrough(self, tmp_path):
+        # empty directory string: nothing saved, but image still passed through
+        image = self._img()
+        (result,) = self.NODE().save(image, "", "img")
+        assert result is image
+        assert self._list_pngs(tmp_path) == []
+
+    # -- behaviour: output shape -------------------------------------------
+    def test_save_returns_tuple(self, tmp_path):
+        result = self.NODE().save(self._img(), str(tmp_path), "img")
+        assert isinstance(result, tuple)
+        assert len(result) == 1
+
+    # -- unit: helpers ------------------------------------------------------
+    def test_next_unique_path_returns_first_free(self, tmp_path):
+        node = self.NODE()
+        path, idx = node._next_unique_path(str(tmp_path), "p")
+        assert idx == 1
+        assert path.endswith("p_00001.png")
+
+    def test_next_unique_path_skips_taken(self, tmp_path):
+        node = self.NODE()
+        (tmp_path / "p_00001.png").write_bytes(b"")
+        (tmp_path / "p_00002.png").write_bytes(b"")
+        path, idx = node._next_unique_path(str(tmp_path), "p")
+        assert idx == 3
+        assert path.endswith("p_00003.png")
+
+    def test_next_unique_path_respects_start_index(self, tmp_path):
+        node = self.NODE()
+        path, idx = node._next_unique_path(str(tmp_path), "p", start_index=10)
+        assert idx == 10
+        assert path.endswith("p_00010.png")

@@ -178,7 +178,6 @@ class CSimpleFirstExistingDirectory:
     # 【关键修复】新增懒输入状态检查方法，告诉框架必须加载全部5个目录输入
     def check_lazy_status(self, directory1=None, directory2=None, directory3=None, directory4=None, directory5=None):
         return ["directory1", "directory2", "directory3", "directory4", "directory5"]
-    
 
     def _is_usable_directory(self, directory):  # noqa: ANN001, ANN202 - pure seam
         """True iff ``directory`` exists, is a directory, and is non-empty.
@@ -231,7 +230,7 @@ class CSimpleAnyPassthrough:
 
     CATEGORY = "csimpletools/workflow"
     RETURN_TYPES = (ANY,)
-    RETURN_NAMES = ('value',)
+    RETURN_NAMES = ("value",)
     FUNCTION = "passthrough"
 
     @classmethod
@@ -247,9 +246,7 @@ class CSimpleAnyPassthrough:
             },
         }
 
-    def passthrough(
-        self, value=None, after_1=None, after_2=None, after_3=None, after_4=None, after_5=None
-    ):  # noqa: ANN001
+    def passthrough(self, value=None, after_1=None, after_2=None, after_3=None, after_4=None, after_5=None):  # noqa: ANN001
         # dependency* are intentionally ignored; they only exist to create
         # edges in the execution graph. Returning value unchanged keeps the
         # upstream type intact.

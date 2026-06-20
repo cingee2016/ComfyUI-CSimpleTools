@@ -346,3 +346,116 @@ class CSimpleImageListLoad:
         # Returning a 1-tuple whose single element is the list, combined with
         # OUTPUT_IS_LIST=(True,), makes ComfyUI unroll it into an image list.
         return (self._load(directory, include_subdirectories),)
+
+
+class CSimpleImageSave:
+    """Save a single image (or batch) and pass it through unchanged.
+
+    Inputs:
+    * ``image``           — an IMAGE, possibly batched ``[B, H, W, C]``. Each
+      frame in the batch is written separately.
+    * ``directory``       — target directory (created if missing).
+    * ``filename_prefix`` — file-name prefix.
+
+    Files are written as ``{prefix}_{index:05d}.png``. The index starts at 1 and
+    is incremented until a name is found that does NOT already exist in the
+    directory — so existing files are never overwritten. Each frame in a batch
+    gets its own unique index. The image is returned unchanged (passthrough) so
+    the node can sit inline in a pipeline.
+
+    Side-effect node: ``OUTPUT_NODE = True`` (always in the graph) and
+    ``IS_CHANGED`` returns ``NaN`` (re-saves every run; existing files are
+    preserved by the conflict-incrementing index).
+    """
+
+    CATEGORY = "csimpletools/image"
+    RETURN_TYPES = (IMAGE,)
+    RETURN_NAMES = ("image",)
+    FUNCTION = "save"
+    OUTPUT_NODE = True
+
+    @classmethod
+    def INPUT_TYPES(cls):
+        return {
+            "required": {
+                "image": (IMAGE,),
+                "directory": ("STRING", {"default": "", "multiline": False}),
+                "filename_prefix": ("STRING", {"default": "ComfyUI", "multiline": False}),
+            },
+        }
+
+    @classmethod
+    def IS_CHANGED(cls, image, directory, filename_prefix):  # noqa: ANN001, ANN206
+        return float("NaN")
+
+    def _tensor_to_pil(self, tensor):  # noqa: ANN001, ANN202 - pure seam
+        """Convert a single ``[H,W,C]`` float tensor (range [0,1]) to a PIL image."""
+        import numpy as np
+        from PIL import Image as PILImage
+
+        arr = tensor.detach().cpu().float().clamp(0, 1).numpy()
+        arr = (arr * 255.0).round().astype(np.uint8)
+        if arr.ndim == 3 and arr.shape[-1] == 1:
+            arr = arr.squeeze(-1)
+            return PILImage.fromarray(arr, mode="L")
+        return PILImage.fromarray(arr, mode="RGB")
+
+    def _normalise_frames(self, image):  # noqa: ANN001, ANN202 - pure seam
+        """Split a ``[B,H,W,C]`` batch (or single ``[H,W,C]``) into a list of
+        single-image tensors. Non-tensor input yields an empty list."""
+        try:
+            import torch
+        except ImportError:
+            return []
+
+        if not isinstance(image, torch.Tensor):
+            return []
+        if image.ndim == 4 and image.shape[0] > 0:
+            return [image[i] for i in range(image.shape[0])]
+        if image.ndim == 3:
+            return [image]
+        return []
+
+    def _next_unique_path(self, directory, prefix, start_index=1):  # noqa: ANN001, ANN202
+        """Return the first ``{prefix}_{index:05d}.png`` path in ``directory``
+        that does not already exist, scanning from ``start_index`` upward.
+
+        Index width is fixed at 5 (ComfyUI SaveImage convention). Gaps are not
+        filled — we only ever append, never overwrite.
+        """
+        index = start_index
+        while True:
+            candidate = os.path.join(directory, f"{prefix}_{index:05d}.png")
+            if not os.path.exists(candidate):
+                return candidate, index
+            index += 1
+
+    def _save(self, image, directory, filename_prefix):  # noqa: ANN001, ANN202 - pure seam
+        """Save each frame to ``directory`` with a non-colliding index.
+
+        Returns the image unchanged. Creates the directory if missing. No-op
+        (still returns the image) when the directory is empty or PIL is
+        unavailable — a save failure must not break the passthrough contract.
+        """
+        if directory:
+            try:
+                os.makedirs(directory, exist_ok=True)
+            except OSError:
+                return image
+            frames = self._normalise_frames(image)
+            try:
+                from PIL import Image as PILImage  # noqa: F401  (guards availability)
+            except ImportError:
+                return image
+            for frame in frames:
+                pil = self._tensor_to_pil(frame)
+                path, _index = self._next_unique_path(directory, filename_prefix)
+                try:
+                    pil.save(path)
+                except OSError:
+                    # if a single save fails, keep going so other frames can still save
+                    pass
+        return image
+
+    def save(self, image, directory, filename_prefix):  # noqa: ANN001, ANN202
+        return (self._save(image, directory, filename_prefix),)

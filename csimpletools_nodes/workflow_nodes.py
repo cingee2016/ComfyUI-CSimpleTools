@@ -175,16 +175,27 @@ class CSimpleFirstExistingDirectory:
         }
 
     def _is_usable_directory(self, directory):  # noqa: ANN001, ANN202 - pure seam
-        """True iff ``directory`` exists, is a directory, and is non-empty."""
-        if not directory or not os.path.isdir(directory):
+        """True iff ``directory`` exists, is a directory, and is non-empty.
+
+        Returns ``False`` (never raises) for any non-path input — empty
+        strings, ``None``, lists, or other values ComfyUI may feed from a
+        wired-but-unexpected upstream output. A wired slot that arrives as a
+        list (a common list-unrolling artifact) must not crash the node.
+        """
+        if not isinstance(directory, str) or not directory:
+            return False
+        if not os.path.isdir(directory):
             return False
         # any() short-circuits on the first entry — no need to scan everything.
         return any(True for _ in os.scandir(directory))
 
     def _pick_first(self, directories):  # noqa: ANN001, ANN202 - pure seam
-        """Return the first usable directory in the iterable, else ``""``."""
+        """Return the first usable directory in the iterable, else ``""``.
+
+        Non-string entries (lists, ``None``) are skipped rather than raising.
+        """
         for directory in directories:
-            if directory and self._is_usable_directory(directory):
+            if self._is_usable_directory(directory):
                 return directory
         return ""
 

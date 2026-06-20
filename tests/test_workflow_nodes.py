@@ -317,6 +317,33 @@ class TestCSimpleFirstExistingDirectory:
         (result,) = self.NODE().pick(str(file_path), filled, "", "", "")
         assert result == filled
 
+    def test_is_usable_directory_rejects_non_string_inputs(self, tmp_path):
+        # wired inputs can arrive as lists/None (ComfyUI list-unrolling artifacts);
+        # the node must NOT raise — it must treat them as "not usable" and move on.
+        node = self.NODE()
+        assert node._is_usable_directory(None) is False
+        assert node._is_usable_directory(["/some/path"]) is False  # list, not string
+        assert node._is_usable_directory(123) is False
+        assert node._is_usable_directory("") is False
+
+    def test_pick_skips_non_string_slots_and_picks_real_one(self, tmp_path):
+        # a list in slot 1, None in slot 2, a real filled dir in slot 3
+        filled = self._non_empty_dir(tmp_path, "filled")
+        (result,) = self.NODE().pick(["/some/path"], None, filled, "", "")
+        assert result == filled
+
+    def test_pick_all_non_string_slots_returns_empty(self):
+        # previously this raised TypeError on the list input; now returns "" safely
+        (result,) = self.NODE().pick(["/a"], None, 42, "", "")
+        assert result == ""
+
+    def test_pick_real_dir_wrapped_in_list_is_not_matched(self, tmp_path):
+        # even if a real path is wrapped in a list, it is NOT treated as usable
+        # (it's not a string) — this is the safe, deterministic behavior.
+        filled = self._non_empty_dir(tmp_path, "filled")
+        (result,) = self.NODE().pick([filled], "", "", "", "")
+        assert result == ""
+
     def test_pick_returns_empty_when_none_usable(self, tmp_path):
         (result,) = self.NODE().pick("/no/aaa", "/no/bbb", "/no/ccc", "/no/ddd", "/no/eee")
         assert result == ""

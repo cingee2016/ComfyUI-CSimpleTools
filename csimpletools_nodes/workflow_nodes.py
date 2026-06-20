@@ -65,3 +65,52 @@ class CSimpleDirectoryImageCount:
 
     def count(self, directory):  # noqa: ANN001, ANN202
         return (directory, self._count_images(directory))
+
+
+class CSimpleDirectoryClean:
+    """Clear the files in a directory.
+
+    Deletes every regular file directly inside ``directory`` (non-recursively —
+    subdirectories and their contents are left untouched). The directory path is
+    echoed back as the output so downstream nodes can consume it.
+
+    Robustness: if ``directory`` does not exist or is not a directory, nothing
+    is deleted and the path is returned unchanged — the node never raises, so a
+    bad path can't crash a running workflow.
+    """
+
+    CATEGORY = "csimpletools/workflow"
+    RETURN_TYPES = ("STRING",)
+    RETURN_NAMES = ("directory",)
+    FUNCTION = "clean"
+
+    @classmethod
+    def INPUT_TYPES(cls):
+        return {
+            "required": {
+                "directory": ("STRING", {"default": "", "multiline": False}),
+            },
+        }
+
+    def _clean_files(self, directory):  # noqa: ANN001, ANN202 - pure seam for testing
+        """Delete every regular file directly inside ``directory``.
+
+        Returns the number of files removed. Subdirectories are skipped. No-op
+        (returns ``0``) when the path is missing or not a directory.
+        """
+        if not directory or not os.path.isdir(directory):
+            return 0
+        removed = 0
+        for entry in os.scandir(directory):
+            if entry.is_file():
+                try:
+                    os.remove(entry.path)
+                    removed += 1
+                except OSError:
+                    # skip files that can't be removed (permissions, etc.)
+                    pass
+        return removed
+
+    def clean(self, directory):  # noqa: ANN001, ANN202
+        self._clean_files(directory)
+        return (directory,)

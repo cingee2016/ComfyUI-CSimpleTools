@@ -416,9 +416,41 @@ app.registerExtension({
         if (w && w._csimpleRefresh) w._csimpleRefresh();
       }
 
+      /** Start a per-frame poll that re-resolves the output type and refreshes
+       *  the dropdown filter whenever the resolved source type or downstream
+       *  connection changes. This is more reliable than relying solely on
+       *  callbacks (which may not trigger a repaint on the new Vue frontend). */
+      _startTypePoll() {
+        if (this.__csimplePolling) return;
+        this.__csimplePolling = true;
+        let lastType = "*";
+        let lastDownstream = null;
+        let lastName = null;
+        const poll = () => {
+          if (!this.graph) return; // node removed
+          // re-sync output type
+          this._syncOutputType();
+          const currentType = this.outputs[0] ? this.outputs[0].type : "*";
+          const w = findWidget(this, "name");
+          const currentName = w ? String(w.value) : null;
+          const graph = this.graph || getGraph();
+          const currentDownstream = getDownstreamType(graph, this);
+          // refresh combo when downstream type or name changed
+          if (currentDownstream !== lastDownstream || currentName !== lastName) {
+            lastDownstream = currentDownstream;
+            lastName = currentName;
+            if (w && w._csimpleRefresh) w._csimpleRefresh();
+          }
+          lastType = currentType;
+          requestAnimationFrame(poll);
+        };
+        requestAnimationFrame(poll);
+      }
+
       onAdded() {
         this._justAdded = true;
         this._syncTitle(); // ensure "GetNode" title after LiteGraph adds the node
+        this._startTypePoll();
       }
 
       onConfigure() {

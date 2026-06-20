@@ -189,7 +189,7 @@ class CSimpleFirstExistingDirectory:
         if directory4 is not None:
             need.append("directory4")
         if directory5 is not None:
-            need.append("aftedirectory5r_4")
+            need.append("directory5")
         return need
     
 

@@ -119,7 +119,7 @@ class CSimpleDirectoryClean:
 class CSimpleFirstExistingDirectory:
     """Pick the first existing, non-empty directory among several candidates.
 
-    Accepts up to three directory paths (``directory1``..``directory3``) and
+    Accepts up to five directory paths (``directory1``..``directory5``) and
     returns the first one — in slot order — that exists, is a directory, and is
     non-empty (contains at least one entry). Useful for falling back across
     candidate output/cache folders.
@@ -140,6 +140,8 @@ class CSimpleFirstExistingDirectory:
                 "directory1": ("STRING", {"default": "", "multiline": False}),
                 "directory2": ("STRING", {"default": "", "multiline": False}),
                 "directory3": ("STRING", {"default": "", "multiline": False}),
+                "directory4": ("STRING", {"default": "", "multiline": False}),
+                "directory5": ("STRING", {"default": "", "multiline": False}),
             },
         }
 
@@ -157,5 +159,5 @@ class CSimpleFirstExistingDirectory:
                 return directory
         return ""
 
-    def pick(self, directory1, directory2, directory3):  # noqa: ANN001, ANN202
-        return (self._pick_first([directory1, directory2, directory3]),)
+    def pick(self, directory1, directory2, directory3, directory4, directory5):  # noqa: ANN001, ANN202
+        return (self._pick_first([directory1, directory2, directory3, directory4, directory5]),)

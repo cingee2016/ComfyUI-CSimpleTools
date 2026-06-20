@@ -150,6 +150,7 @@ class CSimpleFirstExistingDirectory:
     RETURN_TYPES = ("STRING",)
     RETURN_NAMES = ("directory",)
     FUNCTION = "pick"
+    NOT_IDEMPOTENT = True  # 双保险：标记节点非幂等，永久禁用缓存
 
     @classmethod
     def IS_CHANGED(cls, directory1, directory2, directory3, directory4, directory5):  # noqa: ANN001, ANN206
@@ -173,6 +174,13 @@ class CSimpleFirstExistingDirectory:
                 "directory5": ("STRING", {"default": "", "multiline": False, "lazy": True}),
             },
         }
+
+    # 【关键修复】新增懒输入状态检查方法，告诉框架必须加载全部5个目录输入
+    @classmethod
+    def check_lazy_status(cls, directory1=None, directory2=None, directory3=None, directory4=None, directory5=None):
+        # 返回所有懒输入名称，强制框架等待上游全部求值完成再进入pick
+        return ["directory1", "directory2", "directory3", "directory4", "directory5"]
+
 
     def _is_usable_directory(self, directory):  # noqa: ANN001, ANN202 - pure seam
         """True iff ``directory`` exists, is a directory, and is non-empty.

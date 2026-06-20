@@ -66,17 +66,21 @@ function collectSetNames(graph) {
   return names;
 }
 
-/** Find the unique Set node whose name matches, or null (ambiguous -> null). */
+/** Find the unique Set node whose name matches AND is active (not bypassed/
+ *  muted), or null. ComfyUI LiteGraph modes: ALWAYS=0, NEVER=2 (mute),
+ *  BYPASS=4. Only an ALWAYS Set is a valid redirection target — a bypassed/muted
+ *  Set won't run, so Get must not redirect to it. Ambiguous (duplicate) name ->
+ *  null. */
 function findSetNode(graph, name) {
   if (!graph || !graph._nodes || !name) return null;
   let match = null;
   for (const node of graph._nodes) {
-    if (node && node.type === "CSimpleSetVariable") {
-      const w = findWidget(node, "name");
-      if (w && String(w.value) === name) {
-        if (match !== null) return null; // duplicate name -> bail
-        match = node;
-      }
+    if (!node || node.type !== "CSimpleSetVariable") continue;
+    if (node.mode != null && node.mode !== 0) continue; // skip bypassed/muted
+    const w = findWidget(node, "name");
+    if (w && String(w.value) === name) {
+      if (match !== null) return null; // duplicate name -> bail
+      match = node;
     }
   }
   return match;

@@ -64,10 +64,8 @@ function collectSetNames(graph, filterType) {
     const w = findWidget(node, "name");
     if (!w || !w.value) continue;
     if (filterType && filterType !== "*") {
-      // check the Set's value input type
-      const idx = node.inputs ? node.inputs.findIndex((i) => i && i.name === "value") : -1;
-      const setType = idx >= 0 ? resolveInputType(graph, node, idx) : null;
-      // if Set type is concrete and doesn't match the filter, skip it
+      // check the Set's output slot type (mirrored from input by onConnectionsChange)
+      const setType = node.outputs && node.outputs[0] ? node.outputs[0].type : "*";
       if (setType && setType !== "*" && setType !== filterType) continue;
     }
     names.add(String(w.value));
@@ -352,13 +350,11 @@ app.registerExtension({
         const name = w ? String(w.value || "") : "";
         const setter = findSetNode(graph, name);
         let type = "*";
-        // try Set first
-        if (setter && setter.inputs) {
-          const idx = setter.inputs.findIndex((i) => i && i.name === "value");
-          if (idx >= 0) {
-            const r = resolveInputType(graph, setter, idx);
-            if (r) type = r;
-          }
+        // try Set first: read its output slot type (mirrored from input by
+        // onConnectionsChange) — more reliable than walking the link chain.
+        if (setter && setter.outputs && setter.outputs[0]) {
+          const t = setter.outputs[0].type;
+          if (t && t !== "*") type = t;
         }
         // fall back to default input's type
         if (type === "*") {
@@ -369,12 +365,6 @@ app.registerExtension({
           }
         }
         const out = this.outputs[0];
-        // only log when type actually changes (avoid console spam)
-        if (out.type !== type) {
-          console.log("[CSimpleTools] Get", this.id, "type change:", out.type, "->", type,
-            "| setter=", setter ? setter.id : null,
-            "| setterInputs=", setter ? setter.inputs.map(i => i ? {name:i.name, type:i.type, link:i.link} : null) : null);
-        }
         if (out.type !== type || out.name !== type) {
           out.type = type;
           out.name = type;

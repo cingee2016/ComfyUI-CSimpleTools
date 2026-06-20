@@ -252,12 +252,12 @@ class CSimpleAnyPassthrough:
     
     # 【关键修复】新增懒输入状态检查方法，告诉框架必须加载全部5个目录输入
     @classmethod
-    def check_lazy_status(cls, value, after_1=None, after_2=None, after_3=None, after_4=None, after_5=None):
+    def check_lazy_status(cls, value=None, after_1=None, after_2=None, after_3=None, after_4=None, after_5=None):
         # 返回所有懒输入名称，强制框架等待上游全部求值完成再进入pick
         return ["value", "after_1", "after_2", "after_3", "after_4", "after_5"]
 
     def passthrough(
-        self, value, after_1=None, after_2=None, after_3=None, after_4=None, after_5=None
+        self, value=None, after_1=None, after_2=None, after_3=None, after_4=None, after_5=None
     ):  # noqa: ANN001
         # dependency* are intentionally ignored; they only exist to create
         # edges in the execution graph. Returning value unchanged keeps the

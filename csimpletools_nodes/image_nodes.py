@@ -214,3 +214,135 @@ class CSimpleImageListSave:
 
     def save(self, images, directory, filename_prefix, clean_before_save):  # noqa: ANN001, ANN202
         return (self._save(images, directory, filename_prefix, clean_before_save),)
+
+
+# Image file extensions loaded by :class:`CSimpleImageListLoad`.
+# Kept lowercased and as a tuple for endswith() checks.
+LOADABLE_IMAGE_EXTENSIONS = (".png", ".jpg", ".jpeg", ".webp", ".bmp", ".gif")
+
+
+class CSimpleImageListLoad:
+    """Load every image in a directory and return it as an image list.
+
+    Inputs:
+    * ``directory``           — path to scan.
+    * ``include_subdirectories`` — when ``False`` (default) only images directly
+      inside ``directory`` are loaded, in case-insensitive alphabetical order by
+      filename. When ``True`` the whole subtree is walked in depth-first
+      pre-order: directories are visited in alphabetical order, and within each
+      directory the files are emitted alphabetically before descending.
+
+    Output is an image list (via ``OUTPUT_IS_LIST``), so downstream list-aware
+    nodes (e.g. :class:`CSimpleImageListSize`, :class:`CSimpleImageListSave`)
+    see one entry per image.
+
+    ``IS_CHANGED`` returns ``NaN`` so the directory contents are re-scanned on
+    every run (the filesystem may change between runs even if the path string
+    is unchanged).
+    """
+
+    CATEGORY = "csimpletools/image"
+    RETURN_TYPES = (IMAGE,)
+    RETURN_NAMES = ("images",)
+    FUNCTION = "load"
+    OUTPUT_IS_LIST = (True,)
+
+    @classmethod
+    def INPUT_TYPES(cls):
+        return {
+            "required": {
+                "directory": ("STRING", {"default": "", "multiline": False}),
+                "include_subdirectories": ("BOOLEAN", {"default": False}),
+            },
+        }
+
+    @classmethod
+    def IS_CHANGED(cls, directory, include_subdirectories):  # noqa: ANN001, ANN206
+        # the directory contents may change between runs even if the path string
+        # is unchanged — force a fresh scan every run.
+        return float("NaN")
+
+    def _is_image(self, name):  # noqa: ANN001, ANN202 - pure seam
+        """True iff ``name`` has a loadable image extension (case-insensitive)."""
+        return name.lower().endswith(LOADABLE_IMAGE_EXTENSIONS)
+
+    def _list_files_flat(self, directory):  # noqa: ANN001, ANN202 - pure seam
+        """Return image paths directly inside ``directory``, alphabetical order."""
+        if not directory or not os.path.isdir(directory):
+            return []
+        names = [e.name for e in os.scandir(directory) if e.is_file() and self._is_image(e.name)]
+        names.sort(key=str.lower)
+        return [os.path.join(directory, n) for n in names]
+
+    def _list_files_dfs(self, directory):  # noqa: ANN001, ANN202 - pure seam
+        """Return image paths under ``directory`` in depth-first pre-order.
+
+        Within each directory, files are emitted alphabetically (by name,
+        case-insensitive) BEFORE descending into subdirectories — and the
+        subdirectories themselves are visited alphabetically. This gives a
+        stable, intuitive DFS order.
+        """
+        if not directory or not os.path.isdir(directory):
+            return []
+        results = []
+
+        def visit(path):
+            entries = list(os.scandir(path))
+            files = sorted(
+                (e for e in entries if e.is_file() and self._is_image(e.name)),
+                key=lambda e: e.name.lower(),
+            )
+            subdirs = sorted((e for e in entries if e.is_dir()), key=lambda e: e.name.lower())
+            # emit this directory's files first, then recurse into each subdir in order
+            for f in files:
+                results.append(f.path)
+            for d in subdirs:
+                visit(d.path)
+
+        visit(directory)
+        return results
+
+    def _collect_paths(self, directory, include_subdirectories):  # noqa: ANN001, ANN202
+        if include_subdirectories:
+            return self._list_files_dfs(directory)
+        return self._list_files_flat(directory)
+
+    def _load_image(self, path):  # noqa: ANN001, ANN202 - pure seam
+        """Decode an image file into a ComfyUI-style ``[H,W,C]`` float tensor.
+
+        Returns ``None`` if the file can't be decoded (so a single bad file
+        doesn't abort the whole load). Uses PIL + numpy + torch.
+        """
+        try:
+            import numpy as np
+            import torch
+            from PIL import Image as PILImage
+        except ImportError:
+            return None
+
+        try:
+            with PILImage.open(path) as img:
+                img = img.convert("RGB")
+                arr = np.array(img).astype(np.float32) / 255.0  # [H, W, C]
+            return torch.from_numpy(arr)
+        except (OSError, ValueError):
+            return None
+
+    def _load(self, directory, include_subdirectories):  # noqa: ANN001, ANN202 - pure seam
+        """Return a list of image tensors for the given directory.
+
+        Unreadable/corrupt files are skipped (they don't abort the load). The
+        list is empty for a missing/empty directory.
+        """
+        paths = self._collect_paths(directory, include_subdirectories)
+        tensors = []
+        for path in paths:
+            tensor = self._load_image(path)
+            if tensor is not None:
+                tensors.append(tensor)
+        return tensors
+
+    def load(self, directory, include_subdirectories):  # noqa: ANN001, ANN202
+        # Returning a 1-tuple whose single element is the list, combined with
+        # OUTPUT_IS_LIST=(True,), makes ComfyUI unroll it into an image list.
+        return (self._load(directory, include_subdirectories),)

@@ -11,7 +11,11 @@ Focuses on:
 import pytest
 import torch
 
-from csimpletools_nodes.image_nodes import CSimpleImageListSave, CSimpleImageListSize
+from csimpletools_nodes.image_nodes import (
+    CSimpleImageListLoad,
+    CSimpleImageListSave,
+    CSimpleImageListSize,
+)
 
 
 class TestCSimpleImageListSize:
@@ -291,3 +295,179 @@ class TestCSimpleImageListSave:
     def test_save_list_wrapped_empty_directory_returns_zero(self, tmp_path):
         (count,) = self.NODE().save([self._img()], [""], ["img"], [True])
         assert count == 0
+
+
+class TestCSimpleImageListLoad:
+    NODE = CSimpleImageListLoad
+
+    # -- contract -----------------------------------------------------------
+    def test_category(self):
+        assert self.NODE.CATEGORY == "csimpletools/image"
+
+    def test_return_types(self):
+        assert self.NODE.RETURN_TYPES == ("IMAGE",)
+
+    def test_return_names(self):
+        assert self.NODE.RETURN_NAMES == ("images",)
+
+    def test_function_name(self):
+        assert self.NODE.FUNCTION == "load"
+
+    def test_output_is_list(self):
+        # critical: unrolls the returned list so downstream list nodes see N images
+        assert self.NODE.OUTPUT_IS_LIST == (True,)
+
+    def test_input_types_structure(self):
+        required = self.NODE.INPUT_TYPES()["required"]
+        assert {"directory", "include_subdirectories"} <= set(required)
+        assert required["directory"][0] == "STRING"
+        assert required["include_subdirectories"][0] == "BOOLEAN"
+
+    def test_is_changed_forces_rerun(self):
+        import math
+
+        value = self.NODE.IS_CHANGED("/some/dir", False)
+        assert isinstance(value, float)
+        assert math.isnan(value)
+        assert value != value  # NaN != NaN: cache-invalidation contract
+
+    # -- helpers ------------------------------------------------------------
+    def _write_png(self, path):
+        from PIL import Image
+
+        Image.new("RGB", (2, 2), (10, 20, 30)).save(path)
+
+    def _load(self, directory, include_subdirectories=False):
+        (images,) = self.NODE().load(directory, include_subdirectories)
+        return images  # a Python list of tensors (OUTPUT_IS_LIST unroll target)
+
+    # -- enumeration: flat mode ---------------------------------------------
+    def test_flat_loads_all_images_alphabetical(self, tmp_path):
+        for name in ["c.png", "a.png", "b.png"]:
+            self._write_png(tmp_path / name)
+        images = self._load(str(tmp_path))
+        # result has one tensor per image, in alphabetical order
+        assert len(images) == 3
+        # the *collection* of images returned matches the sorted filenames
+        import os
+
+        paths = self.NODE()._collect_paths(str(tmp_path), False)
+        assert [os.path.basename(p) for p in paths] == ["a.png", "b.png", "c.png"]
+
+    def test_flat_case_insensitive_sort(self, tmp_path):
+        for name in ["Banana.png", "apple.png", "Cherry.png"]:
+            self._write_png(tmp_path / name)
+        paths = self.NODE()._collect_paths(str(tmp_path), False)
+        import os
+
+        assert [os.path.basename(p) for p in paths] == ["apple.png", "Banana.png", "Cherry.png"]
+
+    def test_flat_ignores_non_image_files(self, tmp_path):
+        self._write_png(tmp_path / "a.png")
+        (tmp_path / "notes.txt").write_text("x")
+        (tmp_path / "data.json").write_text("x")
+        images = self._load(str(tmp_path))
+        assert len(images) == 1
+
+    def test_flat_ignores_subdirectories_by_default(self, tmp_path):
+        self._write_png(tmp_path / "top.png")
+        sub = tmp_path / "sub"
+        sub.mkdir()
+        self._write_png(sub / "nested.png")
+        images = self._load(str(tmp_path), include_subdirectories=False)
+        assert len(images) == 1  # only top.png, nested.png is skipped
+
+    def test_flat_loads_various_extensions(self, tmp_path):
+        from PIL import Image
+
+        Image.new("RGB", (2, 2)).save(tmp_path / "a.jpg")
+        Image.new("RGB", (2, 2)).save(tmp_path / "b.jpeg")
+        Image.new("RGB", (2, 2)).save(tmp_path / "c.webp")
+        Image.new("RGB", (2, 2)).save(tmp_path / "d.bmp")
+        Image.new("RGB", (2, 2)).save(tmp_path / "e.gif")
+        images = self._load(str(tmp_path))
+        assert len(images) == 5
+
+    # -- enumeration: recursive DFS mode ------------------------------------
+    def test_dfs_emits_files_before_descending(self, tmp_path):
+        # structure:
+        #   root: top1.png, top2.png
+        #   root/sub_a: a1.png
+        #   root/sub_b: b1.png, b2.png
+        self._write_png(tmp_path / "top1.png")
+        self._write_png(tmp_path / "top2.png")
+        sub_a = tmp_path / "sub_a"
+        sub_a.mkdir()
+        self._write_png(sub_a / "a1.png")
+        sub_b = tmp_path / "sub_b"
+        sub_b.mkdir()
+        self._write_png(sub_b / "b1.png")
+        self._write_png(sub_b / "b2.png")
+        import os
+
+        paths = self.NODE()._collect_paths(str(tmp_path), True)
+        basenames = [os.path.relpath(p, tmp_path) for p in paths]
+        # root files first (alphabetical), then sub_a's files, then sub_b's files
+        assert basenames == [
+            "top1.png",
+            "top2.png",
+            os.path.join("sub_a", "a1.png"),
+            os.path.join("sub_b", "b1.png"),
+            os.path.join("sub_b", "b2.png"),
+        ]
+
+    def test_dfs_visits_subdirectories_alphabetically(self, tmp_path):
+        # create subdirs out of order; they must be visited alphabetically
+        for sub in ["zeta", "alpha", "mid"]:
+            d = tmp_path / sub
+            d.mkdir()
+            self._write_png(d / "x.png")
+        import os
+
+        paths = self.NODE()._collect_paths(str(tmp_path), True)
+        parents = [os.path.basename(os.path.dirname(p)) for p in paths]
+        assert parents == ["alpha", "mid", "zeta"]
+
+    def test_dfs_loads_all_recursively(self, tmp_path):
+        self._write_png(tmp_path / "root.png")
+        sub = tmp_path / "sub"
+        sub.mkdir()
+        self._write_png(sub / "a.png")
+        self._write_png(sub / "b.png")
+        deep = sub / "deep"
+        deep.mkdir()
+        self._write_png(deep / "deep.png")
+        images = self._load(str(tmp_path), include_subdirectories=True)
+        assert len(images) == 4
+
+    def test_dfs_files_sorted_within_each_directory(self, tmp_path):
+        # within a dir, files come out alphabetical regardless of creation order
+        for name in ["z.png", "m.png", "a.png"]:
+            self._write_png(tmp_path / name)
+        import os
+
+        paths = self.NODE()._collect_paths(str(tmp_path), True)
+        assert [os.path.basename(p) for p in paths] == ["a.png", "m.png", "z.png"]
+
+    # -- robustness ---------------------------------------------------------
+    def test_load_empty_directory_returns_empty_list(self, tmp_path):
+        assert self._load(str(tmp_path)) == []
+
+    def test_load_nonexistent_directory_returns_empty_list(self):
+        assert self._load("/definitely/does/not/exist/xyz") == []
+
+    def test_load_empty_string_returns_empty_list(self):
+        assert self._load("") == []
+
+    def test_load_returns_tuple_wrapping_list(self, tmp_path):
+        result = self.NODE().load(str(tmp_path), False)
+        assert isinstance(result, tuple)
+        assert len(result) == 1
+        assert isinstance(result[0], list)
+
+    def test_load_skips_corrupt_image(self, tmp_path):
+        # a valid png + a file with an image extension but garbage contents
+        self._write_png(tmp_path / "good.png")
+        (tmp_path / "bad.png").write_bytes(b"not really a png")
+        images = self._load(str(tmp_path))
+        assert len(images) == 1  # corrupt file skipped, good one loaded

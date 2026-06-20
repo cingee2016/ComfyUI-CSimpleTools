@@ -230,7 +230,7 @@ class CSimpleAnyPassthrough:
 
     CATEGORY = "csimpletools/workflow"
     RETURN_TYPES = (ANY,)
-    RETURN_NAMES = ("value",)
+    RETURN_NAMES = ("*",)
     FUNCTION = "passthrough"
 
     @classmethod

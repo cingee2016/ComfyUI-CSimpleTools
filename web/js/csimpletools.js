@@ -6,18 +6,20 @@
  * (e.g. wiring a STRING in shows "STRING" as the output name and uses the
  * STRING colour).
  *
- * NOTE: this build logs diagnostic info to the browser console (search for
- * "CSimpleTools") so load / hook / resolve failures are easy to spot. The logs
- * are cheap and can be removed once the behaviour is confirmed working.
+ * Why this structure: on the new Vue frontend, the per-node hooks
+ * (nodeCreated / loadedGraphNode / onConnectionsChange) are not reliably fired
+ * for freshly-created nodes. So instead of depending on hooks we:
+ *   - run a low-frequency (500ms) sweep that attaches to any passthrough node
+ *     found in the graph (idempotent),
+ *   - each attached node polls its `value` input's link id every animation
+ *     frame and re-syncs on change.
+ * This makes the feature independent of which hooks the frontend fires.
  */
 import { app } from "/scripts/app.js";
 
 const EXTENSION_ID = "comfyui.csimpletools";
 const PASSTHROUGH_NODE = "CSimpleAnyPassthrough";
 const VALUE_INPUT = "value";
-
-const log = (...args) => console.log("[CSimpleTools]", ...args);
-const warn = (...args) => console.warn("[CSimpleTools]", ...args);
 
 /** Get the active graph robustly across frontends. */
 function getGraph() {
@@ -27,14 +29,15 @@ function getGraph() {
       if (g) return g;
     }
   } catch (e) {
-    warn("getCurrentGraph failed", e);
+    /* fall through */
   }
   return app.graph || null;
 }
 
 /**
  * Resolve a concrete type from a node input slot, walking upstream through any
- * wildcard ("*") passthrough nodes. Returns the type string or null.
+ * wildcard ("*") passthrough nodes. Returns the type string (e.g. "STRING",
+ * "IMAGE") or null if nothing concrete is connected.
  */
 function resolveInputType(graph, node, inputSlot) {
   const input = node.inputs && node.inputs[inputSlot];
@@ -54,10 +57,10 @@ function resolveInputType(graph, node, inputSlot) {
     return null;
   }
   const t = originSlot.type;
+  // Concrete type -> use it. Wildcard -> keep walking through that passthrough's inputs.
   if (t && t !== "*") {
     return t;
   }
-  // wildcard upstream -> keep walking that node's inputs
   for (let i = 0; originNode.inputs && i < originNode.inputs.length; i++) {
     const resolved = resolveInputType(graph, originNode, i);
     if (resolved) {
@@ -81,7 +84,6 @@ function syncPassthroughOutput(node) {
   }
   const graph = getGraph();
   if (!graph) {
-    warn("sync: no graph available");
     return;
   }
   const slot = findValueInput(node);
@@ -92,13 +94,15 @@ function syncPassthroughOutput(node) {
   const newType = resolved || "*";
   const newName = resolved || "value";
   const output = node.outputs[0];
-  log("sync", node.id, "-> resolved:", resolved, "current:", output.type, output.name);
   if (output.type === newType && output.name === newName) {
-    return;
+    return; // nothing to do
   }
   output.type = newType;
+  // Show the type name (e.g. "STRING") when connected; revert to "value" when
+  // disconnected or unresolved.
   output.name = newName;
   output.label = newName;
+  // Force the node to repaint its slots with the new type/colour.
   if (node.setDirtyCanvas) {
     node.setDirtyCanvas(true, true);
   }
@@ -109,7 +113,6 @@ function attachPassthrough(node) {
     return;
   }
   node.__csimplePassthroughAttached = true;
-  log("attach", node.id, "type=", node.type);
 
   const originalOnConnectionsChange = node.onConnectionsChange;
   node.onConnectionsChange = function (side, slotIndex, connected, linkInfo, ioSlot) {
@@ -120,16 +123,14 @@ function attachPassthrough(node) {
     return result;
   };
 
-  // Robust fallback: the new frontend sometimes doesn't fire onConnectionsChange
-  // when a freshly-created node is wired (verified by logs — only the cold-load
-  // sweep synced). Poll the `value` input's link id each animation frame and
-  // re-sync whenever it changes. Cheap (a single property compare per frame) and
-  // self-stops if the node is ever removed from the graph.
+  // Robust fallback: onConnectionsChange is not always fired on the new frontend
+  // (esp. for freshly-created nodes). Poll the `value` input's link id each
+  // animation frame and re-sync whenever it changes. Cheap (a single property
+  // compare per frame) and self-stops if the node leaves the graph.
   let lastValueLink = null;
   const poll = () => {
     if (!node.graph) {
-      // node removed from canvas; stop polling
-      return;
+      return; // node removed from canvas; stop polling
     }
     const slot = findValueInput(node);
     const currentLink = slot >= 0 && node.inputs[slot] ? node.inputs[slot].link : null;
@@ -144,37 +145,22 @@ function attachPassthrough(node) {
   syncPassthroughOutput(node);
 }
 
+/** Walk every node in the graph and attach to any passthroughs not yet handled.
+ *  Idempotent: already-attached nodes are skipped. */
 function attachAllInGraph() {
   const graph = getGraph();
   if (!graph || !graph._nodes) {
     return;
   }
-  let count = 0;
-  let newlyAttached = 0;
   for (const node of graph._nodes) {
     if (node && node.type === PASSTHROUGH_NODE) {
-      count++;
-      if (!node.__csimplePassthroughAttached) {
-        attachPassthrough(node);
-        newlyAttached++;
-      }
+      attachPassthrough(node);
     }
-  }
-  // Only log when a sweep actually attaches something new, to avoid console spam
-  // from the periodic sweep.
-  if (newlyAttached > 0) {
-    log("sweep attached", newlyAttached, "new node(s); total passthrough:", count);
   }
 }
 
 app.registerExtension({
   name: EXTENSION_ID,
-
-  async beforeRegisterNodeDef(nodeType, nodeData) {
-    if (nodeData && nodeData.name === PASSTHROUGH_NODE) {
-      log("beforeRegisterNodeDef matched", nodeData.name);
-    }
-  },
 
   async nodeCreated(node) {
     if (node && node.type === PASSTHROUGH_NODE) {
@@ -189,8 +175,7 @@ app.registerExtension({
   },
 
   async setup() {
-    log("setup: extension loaded, WEB_DIRECTORY js running");
-    // Initial sweeps at increasing delays — hook timing varies by frontend.
+    // Initial sweeps at increasing delays (graph may not be populated yet).
     setTimeout(attachAllInGraph, 0);
     setTimeout(attachAllInGraph, 128);
     setTimeout(attachAllInGraph, 512);
@@ -198,9 +183,7 @@ app.registerExtension({
     // canvas) get attached even if nodeCreated/loadedGraphNode don't fire on
     // this frontend. attachPassthrough() is idempotent and each attached node
     // then polls its own value-link every frame, so this only needs to run
-    // occasionally (every 500ms). Cheap: a linear scan of graph._nodes.
+    // occasionally. Cheap: a linear scan of graph._nodes.
     setInterval(attachAllInGraph, 500);
   },
 });
-
-log("module evaluated");

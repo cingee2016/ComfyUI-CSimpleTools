@@ -239,14 +239,14 @@ class CSimpleAnyPassthrough:
     def INPUT_TYPES(cls):
         return {
             "required": {
-                "value": (ANY,),
+                "value": (ANY, {"lazy": True}),
             },
             "optional": {
-                "after_1": (ANY,),
-                "after_2": (ANY,),
-                "after_3": (ANY,),
-                "after_4": (ANY,),
-                "after_5": (ANY,),
+                "after_1": (ANY, {"lazy": True}),
+                "after_2": (ANY, {"lazy": True}),
+                "after_3": (ANY, {"lazy": True}),
+                "after_4": (ANY, {"lazy": True}),
+                "after_5": (ANY, {"lazy": True}),
             },
         }
     

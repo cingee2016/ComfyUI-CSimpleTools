@@ -73,9 +73,15 @@ class CSimpleImageListSave:
 
     Accepts an image list (like :class:`CSimpleImageListSize`, so
     ``INPUT_IS_LIST`` is set to receive the whole list in one call), a target
-    ``directory``, and a ``filename_prefix``. Each image is written as
-    ``{prefix}_{index:04d}.png`` (index starts at 1), creating the directory if
-    it doesn't exist. Returns the number of images saved as ``count``.
+    ``directory``, a ``filename_prefix``, and a ``clean_before_save`` switch.
+    Each image is written as ``{prefix}_{index:04d}.png`` (index starts at 1),
+    creating the directory if it doesn't exist. Returns the number of images
+    saved as ``count``.
+
+    When ``clean_before_save`` is enabled, every existing file directly inside
+    ``directory`` is deleted before saving (non-recursively; subdirectories are
+    preserved). This avoids stale files from a previous, larger run lingering
+    after a smaller run.
 
     Being a side-effect node it sets ``OUTPUT_NODE = True`` (so it always stays
     in the execution graph) and ``IS_CHANGED`` returns ``NaN`` (so it is never
@@ -97,11 +103,12 @@ class CSimpleImageListSave:
                 "images": (IMAGE,),
                 "directory": ("STRING", {"default": "", "multiline": False}),
                 "filename_prefix": ("STRING", {"default": "image", "multiline": False}),
+                "clean_before_save": ("BOOLEAN", {"default": False}),
             },
         }
 
     @classmethod
-    def IS_CHANGED(cls, images, directory, filename_prefix):  # noqa: ANN001, ANN206
+    def IS_CHANGED(cls, images, directory, filename_prefix, clean_before_save):  # noqa: ANN001, ANN206
         # always re-execute (re-save) regardless of cached outputs
         return float("NaN")
 
@@ -144,15 +151,35 @@ class CSimpleImageListSave:
             return PILImage.fromarray(arr, mode="L")
         return PILImage.fromarray(arr, mode="RGB")
 
-    def _save(self, images, directory, filename_prefix):  # noqa: ANN001, ANN202 - pure seam
+    def _clean_files(self, directory):  # noqa: ANN001, ANN202 - pure seam
+        """Delete every regular file directly inside ``directory``.
+
+        Non-recursive (subdirectories are preserved). No-op for a missing or
+        non-directory path; skips individual files that can't be removed.
+        Mirrors CSimpleDirectoryClean._clean_files.
+        """
+        if not directory or not os.path.isdir(directory):
+            return
+        for entry in os.scandir(directory):
+            if entry.is_file():
+                try:
+                    os.remove(entry.path)
+                except OSError:
+                    pass
+
+    def _save(self, images, directory, filename_prefix, clean_before_save):  # noqa: ANN001, ANN202
         """Save images to ``directory`` and return the count written.
 
-        Creates ``directory`` if missing. Returns ``0`` (never raises) when the
-        directory is empty, the image list is empty, or PIL is unavailable.
+        Creates ``directory`` if missing. When ``clean_before_save`` is truthy,
+        clears existing files in it first (non-recursively). Returns ``0``
+        (never raises) when the directory is empty, the image list is empty, or
+        PIL is unavailable.
         """
         if not directory:
             return 0
         os.makedirs(directory, exist_ok=True)
+        if clean_before_save:
+            self._clean_files(directory)
         frames = self._normalise_images(images)
         saved = 0
         try:
@@ -167,5 +194,5 @@ class CSimpleImageListSave:
             saved += 1
         return saved
 
-    def save(self, images, directory, filename_prefix):  # noqa: ANN001, ANN202
-        return (self._save(images, directory, filename_prefix),)
+    def save(self, images, directory, filename_prefix, clean_before_save):  # noqa: ANN001, ANN202
+        return (self._save(images, directory, filename_prefix, clean_before_save),)

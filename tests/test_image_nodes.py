@@ -132,15 +132,16 @@ class TestCSimpleImageListSave:
 
     def test_input_types_structure(self):
         required = self.NODE.INPUT_TYPES()["required"]
-        assert {"images", "directory", "filename_prefix"} <= set(required)
+        assert {"images", "directory", "filename_prefix", "clean_before_save"} <= set(required)
         assert required["images"] == ("IMAGE",)
         assert required["directory"][0] == "STRING"
         assert required["filename_prefix"][0] == "STRING"
+        assert required["clean_before_save"][0] == "BOOLEAN"
 
     def test_is_changed_forces_rerun(self):
         import math
 
-        value = self.NODE.IS_CHANGED([self._img()], "/some/dir", "prefix")
+        value = self.NODE.IS_CHANGED([self._img()], "/some/dir", "prefix", True)
         assert isinstance(value, float)
         assert math.isnan(value)
         assert value != value  # NaN != NaN: cache-invalidation contract
@@ -152,36 +153,36 @@ class TestCSimpleImageListSave:
     def _list_pngs(self, directory):
         import os
 
-        return sorted(os.listdir(directory))
+        return sorted(f for f in os.listdir(directory) if f.endswith(".png"))
 
     # -- behaviour ----------------------------------------------------------
     def test_save_writes_all_images_with_prefix_and_index(self, tmp_path):
         images = [self._img(), self._img(), self._img()]  # 3 images
-        (count,) = self.NODE().save(images, str(tmp_path), "frame")
+        (count,) = self.NODE().save(images, str(tmp_path), "frame", False)
         assert count == 3
         assert self._list_pngs(tmp_path) == ["frame_0001.png", "frame_0002.png", "frame_0003.png"]
 
     def test_save_handles_batched_tensors_in_list(self, tmp_path):
         # each list item may be a batched tensor [B,H,W,C]; all frames are saved
         images = [self._img(batch=2), self._img(batch=1)]  # 3 frames total
-        (count,) = self.NODE().save(images, str(tmp_path), "x")
+        (count,) = self.NODE().save(images, str(tmp_path), "x", False)
         assert count == 3
         assert self._list_pngs(tmp_path) == ["x_0001.png", "x_0002.png", "x_0003.png"]
 
     def test_save_creates_missing_directory(self, tmp_path):
         target = tmp_path / "sub" / "deep" / "dir"
-        (count,) = self.NODE().save([self._img()], str(target), "img")
+        (count,) = self.NODE().save([self._img()], str(target), "img", False)
         assert count == 1
         assert target.is_dir()
         assert self._list_pngs(target) == ["img_0001.png"]
 
     def test_save_empty_list_returns_zero(self, tmp_path):
-        (count,) = self.NODE().save([], str(tmp_path), "img")
+        (count,) = self.NODE().save([], str(tmp_path), "img", False)
         assert count == 0
         assert self._list_pngs(tmp_path) == []
 
     def test_save_empty_directory_string_returns_zero(self, tmp_path):
-        (count,) = self.NODE().save([self._img()], "", "img")
+        (count,) = self.NODE().save([self._img()], "", "img", False)
         assert count == 0
 
     def test_save_written_files_are_valid_pngs(self, tmp_path):
@@ -190,7 +191,7 @@ class TestCSimpleImageListSave:
         # non-trivial content (a red-ish single pixel block) round-trips as a PNG
         red = torch.zeros(2, 2, 3, dtype=torch.float32)
         red[..., 0] = 1.0  # red channel full
-        (count,) = self.NODE().save([red], str(tmp_path), "red")
+        (count,) = self.NODE().save([red], str(tmp_path), "red", False)
         assert count == 1
         path = tmp_path / "red_0001.png"
         loaded = PILImage.open(path)
@@ -198,27 +199,56 @@ class TestCSimpleImageListSave:
         assert loaded.size == (2, 2)
 
     def test_save_index_starts_at_one_and_is_zero_padded(self, tmp_path):
-        (count,) = self.NODE().save([self._img()], str(tmp_path), "p")
+        (count,) = self.NODE().save([self._img()], str(tmp_path), "p", False)
         assert count == 1
         # single image -> index 1, zero-padded to 4 digits
         assert (tmp_path / "p_0001.png").exists()
 
     def test_save_returns_tuple(self, tmp_path):
-        result = self.NODE().save([self._img()], str(tmp_path), "img")
+        result = self.NODE().save([self._img()], str(tmp_path), "img", False)
         assert isinstance(result, tuple)
         assert len(result) == 1
 
-    def test_save_overwrites_existing_files_on_rerun(self, tmp_path):
-        # first run writes 2 files
-        self.NODE().save([self._img(), self._img()], str(tmp_path), "frame")
+    def test_save_without_clean_leaves_stale_files(self, tmp_path):
+        # default behaviour (clean=False): stale files from a previous larger run remain
+        self.NODE().save([self._img(), self._img()], str(tmp_path), "frame", False)
         assert self._list_pngs(tmp_path) == ["frame_0001.png", "frame_0002.png"]
-        # second run with 3 images should leave exactly 3 files (no stale leftovers from this run)
-        # NOTE: stale files from a previous larger run are NOT auto-removed (documented behaviour)
-        (count,) = self.NODE().save(
-            [self._img(), self._img(), self._img()],
-            str(tmp_path),
-            "frame",
-        )
-        assert count == 3
-        names = self._list_pngs(tmp_path)
-        assert "frame_0003.png" in names
+        # second run with 1 image -> frame_0001 overwritten, frame_0002 lingers
+        (count,) = self.NODE().save([self._img()], str(tmp_path), "frame", False)
+        assert count == 1
+        assert self._list_pngs(tmp_path) == ["frame_0001.png", "frame_0002.png"]
+
+    # -- clean_before_save --------------------------------------------------
+    def test_clean_before_save_removes_stale_files(self, tmp_path):
+        # pre-populate with files from a previous, larger run (incl. a stray prefix)
+        self.NODE().save([self._img(), self._img(), self._img()], str(tmp_path), "frame", False)
+        assert len(self._list_pngs(tmp_path)) == 3
+        # now save only 1 image with clean_before_save=True
+        (count,) = self.NODE().save([self._img()], str(tmp_path), "frame", True)
+        assert count == 1
+        # stale files gone; only the freshly-saved image remains
+        assert self._list_pngs(tmp_path) == ["frame_0001.png"]
+
+    def test_clean_before_save_preserves_subdirectories(self, tmp_path):
+        # clean is non-recursive: a pre-existing subdir must survive
+        (tmp_path / "sub").mkdir()
+        (tmp_path / "sub" / "nested.png").write_bytes(b"")
+        self.NODE().save([self._img()], str(tmp_path), "frame", True)
+        assert self._list_pngs(tmp_path) == ["frame_0001.png"]
+        assert (tmp_path / "sub" / "nested.png").exists()  # subdir untouched
+
+    def test_clean_before_save_on_empty_directory(self, tmp_path):
+        # clean on an already-empty dir is a no-op; save proceeds normally
+        (count,) = self.NODE().save([self._img(), self._img()], str(tmp_path), "x", True)
+        assert count == 2
+        assert self._list_pngs(tmp_path) == ["x_0001.png", "x_0002.png"]
+
+    def test_clean_before_save_no_directory_skipped(self, tmp_path):
+        # empty directory string short-circuits before clean/save run
+        (count,) = self.NODE().save([self._img()], "", "img", True)
+        assert count == 0
+
+    def test_clean_files_helper_is_safe_on_missing_dir(self):
+        # _clean_files must not raise on a non-existent path
+        node = self.NODE()
+        node._clean_files("/definitely/does/not/exist/zzz")  # no exception

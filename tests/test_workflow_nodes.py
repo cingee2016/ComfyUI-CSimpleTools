@@ -397,7 +397,7 @@ class TestCSimpleAnyPassthrough:
         assert self.NODE.RETURN_TYPES == ("*",)
 
     def test_return_names(self):
-        assert self.NODE.RETURN_NAMES == ("value",)
+        assert self.NODE.RETURN_NAMES == ("*",)
 
     def test_function_name(self):
         assert self.NODE.FUNCTION == "passthrough"

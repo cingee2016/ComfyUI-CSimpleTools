@@ -113,24 +113,43 @@ function attachPassthrough(node) {
   syncPassthroughOutput(node);
 }
 
+/** Walk every node in the graph and attach to any passthroughs not yet handled. */
+function attachAllInGraph() {
+  const graph = app.graph;
+  if (!graph || !graph._nodes) {
+    return;
+  }
+  for (const node of graph._nodes) {
+    if (node && node.type === PASSTHROUGH_NODE) {
+      attachPassthrough(node);
+    }
+  }
+}
+
 app.registerExtension({
   name: EXTENSION_ID,
 
   /** Called for every NEW node instance (dragged onto canvas). */
   async nodeCreated(node) {
-    if (node && node.comfyClass === PASSTHROUGH_NODE) {
+    if (node && node.type === PASSTHROUGH_NODE) {
       attachPassthrough(node);
     }
   },
 
   /** Called for nodes loaded from a saved workflow JSON. */
   async loadedGraphNode(node) {
-    if (node && node.comfyClass === PASSTHROUGH_NODE) {
+    if (node && node.type === PASSTHROUGH_NODE) {
       attachPassthrough(node);
     }
   },
 
+  /** Final fallback: after the app boots, sweep the whole graph. This catches
+   *  nodes that were created/loaded before the hooks above ran (timing varies
+   *  across frontend versions) so the output always reflects the input. */
   async setup() {
-    // Reserved for future frontend customisation.
+    setTimeout(attachAllInGraph, 0);
+    // Also re-sweep shortly after, once the graph is fully populated.
+    setTimeout(attachAllInGraph, 256);
   },
 });
+

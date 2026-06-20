@@ -120,6 +120,27 @@ function attachPassthrough(node) {
     return result;
   };
 
+  // Robust fallback: the new frontend sometimes doesn't fire onConnectionsChange
+  // when a freshly-created node is wired (verified by logs — only the cold-load
+  // sweep synced). Poll the `value` input's link id each animation frame and
+  // re-sync whenever it changes. Cheap (a single property compare per frame) and
+  // self-stops if the node is ever removed from the graph.
+  let lastValueLink = null;
+  const poll = () => {
+    if (!node.graph) {
+      // node removed from canvas; stop polling
+      return;
+    }
+    const slot = findValueInput(node);
+    const currentLink = slot >= 0 && node.inputs[slot] ? node.inputs[slot].link : null;
+    if (currentLink !== lastValueLink) {
+      lastValueLink = currentLink;
+      syncPassthroughOutput(node);
+    }
+    requestAnimationFrame(poll);
+  };
+  requestAnimationFrame(poll);
+
   syncPassthroughOutput(node);
 }
 

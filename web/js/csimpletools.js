@@ -69,28 +69,35 @@ function findInput(node, name) {
   return node.inputs.findIndex((i) => i && i.name === name);
 }
 
-function syncOutputType(node) {
-  if (!node || !node.outputs || !node.outputs.length || !node.inputs || !node.inputs[0]) return;
+function syncPassthroughOutput(node) {
+  if (!node || !node.outputs || !node.outputs.length || !node.inputs) return;
   const graph = getGraph();
   if (!graph) return;
-  const slot = 0;
-  const input = node.inputs[slot];
-  const output = node.outputs[0];
+  // Find the value input slot by index (stable) — NOT by name, because we
+  // rename the slot's label below, which would break name-based lookup on
+  // subsequent calls (the "reconnect doesn't sync" bug).
+  const slot = findInput(node, VALUE_INPUT);
+  if (slot < 0) return;
   let resolved = null;
-  if (input.link != null) resolved = resolveInputType(graph, node, slot);
+  if (node.inputs[slot]) resolved = resolveInputType(graph, node, slot);
   const newType = resolved || "*";
   const newName = resolved || VALUE_INPUT;
   let changed = false;
-  // Mirror type + name onto both input and output slots unconditionally.
+  // mirror type onto the input slot (keep name stable for lookups; use label
+  // for display so the port shows the type without breaking findInput)
+  const input = node.inputs[slot];
   if (input.type !== newType) { input.type = newType; changed = true; }
-  if (input.name !== newName) { input.name = newName; changed = true; }
+  if (resolved) {
+    if (input.label !== newType) { input.label = newType; changed = true; }
+  } else {
+    if (input.label) { input.label = ""; changed = true; }
+  }
+  // mirror type + name onto the output slot
+  const output = node.outputs[0];
   if (output.type !== newType) { output.type = newType; changed = true; }
   if (output.name !== newName) { output.name = newName; changed = true; }
   if (output.label !== newName) { output.label = newName; changed = true; }
-  if (changed) {
-    if (node.setDirtyCanvas) node.setDirtyCanvas(true, true);
-    if (app.canvas && app.canvas.setDirty) app.canvas.setDirty(true, true);
-  }
+  if (changed && node.setDirtyCanvas) node.setDirtyCanvas(true, true);
 }
 
 function attachPassthrough(node) {
@@ -99,22 +106,22 @@ function attachPassthrough(node) {
   const original = node.onConnectionsChange;
   node.onConnectionsChange = function (...args) {
     const r = original ? original.apply(this, args) : undefined;
-    syncOutputType(this);
+    syncPassthroughOutput(this);
     return r;
   };
-  // Poll the input link so we detect connect/disconnect reliably.
   let lastLink = null;
   const poll = () => {
     if (!node.graph) return;
-    const current = node.inputs[0] ? node.inputs[0].link : null;
+    const slot = findInput(node, VALUE_INPUT);
+    const current = slot >= 0 && node.inputs[slot] ? node.inputs[slot].link : null;
     if (current !== lastLink) {
       lastLink = current;
-      syncOutputType(node);
+      syncPassthroughOutput(node);
     }
     requestAnimationFrame(poll);
   };
   requestAnimationFrame(poll);
-  syncOutputType(node);
+  syncPassthroughOutput(node);
 }
 
 function attachAllPassthrough() {

@@ -76,7 +76,7 @@ function needChangeLabel(slot) {
     return true;
   }
   if (auto_label === undefined) {
-    return true
+    return true;
   }
   return label === auto_label;
 }

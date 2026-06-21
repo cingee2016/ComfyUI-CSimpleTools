@@ -69,6 +69,18 @@ function findInput(node, name) {
   return node.inputs.findIndex((i) => i && i.name === name);
 }
 
+function needChangeLabel(slot) {
+  const label = slot.label;
+  const auto_label = slot.auto_label;
+  if (label !== auto_label) {
+    if (label === "" && auto_label === undefined){
+      return true;
+    }
+    return false;
+  }
+  return true;
+}
+
 function syncPassthroughOutput(node) {
   if (!node || !node.outputs || !node.outputs.length || !node.inputs) return;
   const graph = getGraph();
@@ -93,12 +105,18 @@ function syncPassthroughOutput(node) {
   }
   if (resolved) {
     if (input.label !== newType) {
-      input.label = newType;
+      if(needChangeLabel(input)) {
+        input.label = newType;
+      }
+      input.auto_label = newType;
       changed = true;
     }
   } else {
     if (input.label) {
-      input.label = "";
+      if(needChangeLabel(input)) {
+        input.label = "";
+      }
+      input.auto_label = "";
       changed = true;
     }
   }
@@ -113,7 +131,10 @@ function syncPassthroughOutput(node) {
     changed = true;
   }
   if (output.label !== newName) {
-    output.label = newName;
+    if (needChangeLabel(output)) {
+      output.label = newName;
+    }
+    output.auto_label = newType;
     changed = true;
   }
   if (changed && node.setDirtyCanvas) node.setDirtyCanvas(true, true);

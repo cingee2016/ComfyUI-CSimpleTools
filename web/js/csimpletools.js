@@ -70,7 +70,7 @@ function findInput(node, name) {
 }
 
 function syncPassthroughOutput(node) {
-  if (!node || !node.outputs || !node.outputs.length) return;
+  if (!node || !node.outputs || !node.outputs.length || !node.inputs) return;
   const graph = getGraph();
   if (!graph) return;
   const slot = findInput(node, VALUE_INPUT);
@@ -78,8 +78,14 @@ function syncPassthroughOutput(node) {
   if (slot >= 0) resolved = resolveInputType(graph, node, slot);
   const newType = resolved || "*";
   const newName = resolved || VALUE_INPUT;
+  // mirror type + name onto BOTH the input and output slots
+  const input = node.inputs[slot];
+  if (input && (input.type !== newType || input.name !== newName)) {
+    input.type = newType;
+    input.name = newName;
+  }
   const output = node.outputs[0];
-  if (output.type === newType && output.name === newName) return;
+  if (output.type === newType && output.name === newName && (!input || input.type === newType)) return;
   output.type = newType;
   output.name = newName;
   output.label = newName;

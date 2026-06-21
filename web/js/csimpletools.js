@@ -72,10 +72,10 @@ function findInput(node, name) {
 function needChangeLabel(slot) {
   const label = slot.label;
   const auto_label = slot.auto_label;
-  if (label !== auto_label) {
-    if (label === "" && auto_label === undefined){
-      return true;
-    }
+  if (label === "" || label === "value") {
+    return true;
+  }
+  if (label !== auto_label && auto_label !== undefined) {
     return false;
   }
   return true;

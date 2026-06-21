@@ -70,7 +70,6 @@ function findInput(node, name) {
 }
 
 function syncPassthroughOutput(node) {
-  console.log(node)
   if (!node || !node.outputs || !node.outputs.length || !node.inputs) return;
   const graph = getGraph();
   if (!graph) return;
@@ -87,6 +86,7 @@ function syncPassthroughOutput(node) {
   // mirror type onto the input slot (keep name stable for lookups; use label
   // for display so the port shows the type without breaking findInput)
   const input = node.inputs[slot];
+  input.dy_test = 1
   if (input.type !== newType) {
     input.type = newType;
     changed = true;

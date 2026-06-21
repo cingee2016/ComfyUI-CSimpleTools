@@ -467,13 +467,16 @@ class TestCSimpleFormattedString:
         assert self.NODE.FUNCTION == "format_string"
 
     def test_input_types_structure(self):
-        required = self.NODE.INPUT_TYPES()["required"]
-        # a is the single variable slot, wildcard type so INT/FLOAT/STRING can
-        # be wired in for numeric format specs ({a:05d}) or plain insertion.
-        assert required["a"][0] == "*"
-        assert required["format"][0] == "STRING"
-        # default template is a plain {a} substitution
-        assert required["format"][1]["default"] == "{a}"
+        it = self.NODE.INPUT_TYPES()
+        # `format` is the single required widget (single-line STRING)...
+        fmt = it["required"]["format"]
+        assert fmt[0] == "STRING"
+        # ...default is a date template, and the widget is single-line.
+        assert fmt[1]["default"] == "{date:%Y-%m-%d}"
+        assert fmt[1].get("multiline") is False
+        # ...while `a` is an OPTIONAL wildcard slot so it can be left unwired
+        # without breaking ComfyUI's graphToPrompt type resolution.
+        assert it["optional"]["a"][0] == "*"
 
     # -- behaviour: plain substitution -------------------------------------
     @pytest.mark.parametrize(
@@ -486,12 +489,12 @@ class TestCSimpleFormattedString:
         ],
     )
     def test_plain_substitution(self, a, template, expected):
-        (result,) = self.NODE().format_string(a, template)
+        (result,) = self.NODE().format_string(template, a)
         assert result == expected
 
     def test_default_template_uses_brace_a(self):
         # the widget default just inserts a verbatim
-        (result,) = self.NODE().format_string(7, "{a}")
+        (result,) = self.NODE().format_string("{a}", 7)
         assert result == "7"
 
     # -- behaviour: numeric format specs -----------------------------------
@@ -505,20 +508,20 @@ class TestCSimpleFormattedString:
         ],
     )
     def test_numeric_format_specs(self, a, template, expected):
-        (result,) = self.NODE().format_string(a, template)
+        (result,) = self.NODE().format_string(template, a)
         assert result == expected
 
     def test_embedding_in_larger_string(self):
-        (result,) = self.NODE().format_string("cat", "prefix_{a}_suffix")
+        (result,) = self.NODE().format_string("prefix_{a}_suffix", "cat")
         assert result == "prefix_cat_suffix"
 
     # -- behaviour: literal braces & escapes -------------------------------
     def test_escaped_braces_are_literal(self):
-        (result,) = self.NODE().format_string(1, "{{not a field}} {a}")
+        (result,) = self.NODE().format_string("{{not a field}} {a}", 1)
         assert result == "{not a field} 1"
 
     def test_template_without_field_is_unchanged(self):
-        (result,) = self.NODE().format_string(1, "no field here")
+        (result,) = self.NODE().format_string("no field here", 1)
         assert result == "no field here"
 
     # -- behaviour: error robustness (never raise) -------------------------
@@ -537,7 +540,7 @@ class TestCSimpleFormattedString:
         ],
     )
     def test_bad_template_returns_template_unchanged(self, a, template):
-        (result,) = self.NODE().format_string(a, template)
+        (result,) = self.NODE().format_string(template, a)
         assert result == template
 
     def test_format_never_raises(self):
@@ -551,7 +554,7 @@ class TestCSimpleFormattedString:
             (object(), "{a}"),
         ]
         for a, template in cases:
-            (result,) = node.format_string(a, template)
+            (result,) = node.format_string(template, a)
             assert isinstance(result, str)
 
     # -- behaviour: helper seam --------------------------------------------
@@ -562,9 +565,31 @@ class TestCSimpleFormattedString:
         assert node._format(1, "{b}") == "{b}"
 
     def test_format_returns_tuple(self):
-        result = self.NODE().format_string(1, "{a}")
+        result = self.NODE().format_string("{a}", 1)
         assert isinstance(result, tuple)
         assert len(result) == 1
+
+    # -- behaviour: optional `a` (unwired defaults to None) ----------------
+    def test_a_unwired_date_only_template(self):
+        # the most common unwired case: a date-only template, no `a` connection
+        node = self.NODE()
+        assert node._format(None, "{date:%Y}", now=self.NOW) == "2026"
+
+    def test_a_unwired_no_strformat_None_leak(self):
+        # with a unwired, str.format is SKIPPED entirely -> a pure {a} template
+        # is returned verbatim (no "None" leak).
+        node = self.NODE()
+        assert node._format(None, "{a}", now=self.NOW) == "{a}"
+
+    def test_a_unwired_no_placeholder_returns_template_verbatim(self):
+        # a literal template with no placeholders and no `a` -> returned as-is
+        node = self.NODE()
+        assert node._format(None, "just plain text", now=self.NOW) == "just plain text"
+
+    def test_a_unwired_date_and_literal_mix(self):
+        # date expands, surrounding literal text preserved, no str.format step
+        node = self.NODE()
+        assert node._format(None, "img_{date:%Y%m%d}.png", now=self.NOW) == "img_20260621.png"
 
     # -- behaviour: date / strftime placeholders ---------------------------
     # date substitution is time-dependent, so we inject a fixed `now` via the
@@ -572,7 +597,7 @@ class TestCSimpleFormattedString:
     NOW = datetime(2026, 6, 21, 14, 30, 45)
 
     def test_date_strftime_spec(self):
-        (result,) = self.NODE().format_string(0, "{date:%Y-%m-%d}")
+        (result,) = self.NODE().format_string("{date:%Y-%m-%d}")
         # no injection here — just confirm it produces today's date string and
         # contains the expected separators. Full determinism is covered below.
         assert len(result) == 10

@@ -282,16 +282,15 @@ class CSimpleAnyReroute:
 
 
 class CSimpleFormattedString:
-    """Format a single value ``a`` and/or the current date/time into a string.
+    """Format an optional value ``a`` and/or the current date/time into a string.
 
-    A minimal take on the "Output Lists Combiner" pattern: instead of many
-    ``{a}``/``{b}``/... slots it exposes exactly one variable ``a`` (any type)
-    plus a ``format`` template, and returns the substituted string. Two field
+    A minimal take on the "Output Lists Combiner" pattern: a single ``format``
+    template (single-line widget) plus an optional wired value ``a``. Two field
     names are recognised inside ``{...}`` placeholders:
 
     * ``{a}``       — substitute the wired ``a`` value via ``str.format``.
       ``{a:05d}`` / ``{a:.2f}`` / ``{a:#x}`` etc. (Python format specs) all work
-      when ``a`` is a compatible type.
+      when ``a`` is a compatible type. Only honoured when ``a`` is connected.
     * ``{date:fmt}`` — substitute the current date/time formatted by Python
       ``strftime`` directives. ``fmt`` is the strftime format string, e.g.
       ``{date:%Y-%m-%d}`` -> ``"2026-06-21"``. Bare ``{date}`` (no spec) yields
@@ -301,6 +300,16 @@ class CSimpleFormattedString:
     Mix freely, e.g. ``"run_{date:%Y%m%d_%H%M%S}_{a:03d}.png"``. Escape braces
     with ``{{...}}`` for literals.
 
+    Behaviour by connection state:
+
+    * **``a`` unwired** — only ``{date:...}`` substitution runs. The
+      ``str.format`` step is skipped entirely, so a pure-date template like
+      ``"{date:%Y-%m-%d}"`` returns just the timestamp (no stray ``"None"``).
+    * **no ``{...}`` placeholders at all** — the format string is returned
+      verbatim (useful as a constant / literal-text source).
+    * **``a`` wired and template has ``{a}``** — full ``str.format`` runs after
+      date expansion.
+
     Robustness: if the template is malformed, references an unknown field
     (e.g. ``{b}``), or applies a format spec incompatible with the value's type
     (e.g. ``{a:05d}`` on a string), the node returns the template unchanged
@@ -308,11 +317,11 @@ class CSimpleFormattedString:
     A bad strftime spec inside ``{date:...}`` is also swallowed: the offending
     placeholder is left verbatim and the rest of the template is still expanded.
 
-    ``a`` is a wildcard (``*``) input, so it must be *wired* (there is no text
-    widget to type into) — wire an INT/FLOAT to use numeric format specs, or a
-    STRING for plain insertion. ``date`` is resolved from the system clock at
-    call time (it is not a user-visible input); pass an explicit ``datetime``
-    via the ``_now`` argument only for deterministic unit testing.
+    ``a`` is an *optional* wildcard (``*``) input — there is no text widget to
+    type into, so it is only useful when wired. Wire an INT/FLOAT to use numeric
+    format specs, or a STRING for plain insertion. ``date`` is resolved from the
+    system clock at call time (it is not a user-visible input); pass an explicit
+    ``datetime`` via the ``now`` argument only for deterministic unit testing.
     """
 
     CATEGORY = "csimpletools/workflow"
@@ -335,9 +344,13 @@ class CSimpleFormattedString:
     def INPUT_TYPES(cls):
         return {
             "required": {
-                "format": ("STRING", {"default": "", "multiline": True}),
+                "format": ("STRING", {"default": "{date:%Y-%m-%d}", "multiline": False}),
             },
             "optional": {
+                # ``a`` is an optional wildcard: wire an INT/FLOAT/STRING to use
+                # ``{a:fmt}`` substitutions. Like every wildcard slot in this
+                # suite it lives under ``optional`` — a required wildcard input
+                # left unwired breaks ComfyUI's graphToPrompt type resolution.
                 "a": (ANY, {}),
             },
         }
@@ -364,24 +377,31 @@ class CSimpleFormattedString:
         return self._DATE_PLACEHOLDER_RE.sub(repl, template)
 
     def _format(self, a, template, now=None):  # noqa: ANN001, ANN202 - pure seam
-        """Substitute ``a`` and the current date/time into ``template``.
+        """Substitute ``a`` and/or the current date/time into ``template``.
 
-        ``{date:fmt}`` / ``{date}`` placeholders are expanded first via
-        ``strftime`` against ``now`` (defaults to the current wall-clock time),
-        then ``str.format(a=...)`` handles ``{a}`` / ``{a:fmt}``. Returns the
-        *original* template unchanged on any formatting error (bad field name,
-        incompatible format spec, stray ``{``), so the node never raises. Note
-        the original template — not the date-expanded one — is returned, so a
-        failed ``str.format`` never leaks an already-expanded date back to the
-        user.
+        ``{date:fmt}`` / ``{date}`` placeholders are always expanded via
+        ``strftime`` against ``now`` (defaults to the current wall-clock time).
+        When ``a`` is connected, ``str.format(a=...)`` then handles
+        ``{a}`` / ``{a:fmt}``; when ``a`` is ``None`` (unwired) the
+        ``str.format`` step is skipped entirely, so a pure-date template like
+        ``"{date:%Y-%m-%d}"`` produces just the timestamp with no stray
+        ``"None"``. A template with no placeholders at all is returned verbatim.
+
+        Returns the *original* template unchanged on any formatting error (bad
+        field name, incompatible format spec, stray ``{``), so the node never
+        raises. Note the original template — not the date-expanded one — is
+        returned, so a failed ``str.format`` never leaks an already-expanded
+        date back to the user.
         """
         if now is None:
             now = datetime.now()
         expanded = self._format_date_placeholders(template, now)
+        if a is None:
+            return expanded
         try:
             return expanded.format(a=a)
         except (ValueError, IndexError, KeyError, TypeError, AttributeError):
             return template
 
-    def format_string(self, a, format):  # noqa: ANN001, A002 - ComfyUI widget name
+    def format_string(self, format, a=None):  # noqa: ANN001, A002 - ComfyUI widget name
         return (self._format(a, format),)

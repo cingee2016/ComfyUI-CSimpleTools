@@ -335,8 +335,10 @@ class CSimpleFormattedString:
     def INPUT_TYPES(cls):
         return {
             "required": {
+                "format": ("STRING", {"default": "", "multiline": True}),
+            },
+            "optional": {
                 "a": (ANY, {}),
-                "format": ("STRING", {"default": "{a}", "multiline": True}),
             },
         }
 

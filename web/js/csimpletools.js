@@ -73,23 +73,31 @@ function syncPassthroughOutput(node) {
   if (!node || !node.outputs || !node.outputs.length || !node.inputs) return;
   const graph = getGraph();
   if (!graph) return;
+  // Find the value input slot by index (stable) — NOT by name, because we
+  // rename the slot's label below, which would break name-based lookup on
+  // subsequent calls (the "reconnect doesn't sync" bug).
   const slot = findInput(node, VALUE_INPUT);
+  if (slot < 0) return;
   let resolved = null;
-  if (slot >= 0) resolved = resolveInputType(graph, node, slot);
+  if (node.inputs[slot]) resolved = resolveInputType(graph, node, slot);
   const newType = resolved || "*";
   const newName = resolved || VALUE_INPUT;
-  // mirror type + name onto BOTH the input and output slots
+  let changed = false;
+  // mirror type onto the input slot (keep name stable for lookups; use label
+  // for display so the port shows the type without breaking findInput)
   const input = node.inputs[slot];
-  if (input && (input.type !== newType || input.name !== newName)) {
-    input.type = newType;
-    input.name = newName;
+  if (input.type !== newType) { input.type = newType; changed = true; }
+  if (resolved) {
+    if (input.label !== newType) { input.label = newType; changed = true; }
+  } else {
+    if (input.label) { input.label = ""; changed = true; }
   }
+  // mirror type + name onto the output slot
   const output = node.outputs[0];
-  if (output.type === newType && output.name === newName && (!input || input.type === newType)) return;
-  output.type = newType;
-  output.name = newName;
-  output.label = newName;
-  if (node.setDirtyCanvas) node.setDirtyCanvas(true, true);
+  if (output.type !== newType) { output.type = newType; changed = true; }
+  if (output.name !== newName) { output.name = newName; changed = true; }
+  if (output.label !== newName) { output.label = newName; changed = true; }
+  if (changed && node.setDirtyCanvas) node.setDirtyCanvas(true, true);
 }
 
 function attachPassthrough(node) {

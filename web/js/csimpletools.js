@@ -77,17 +77,11 @@ function syncOutputType(node) {
   const input = node.inputs[slot];
   const output = node.outputs[0];
   const hasLink = input.link != null;
-
-  console.log("[CSimpleTools] syncOutputType: node=", node.id,
-    "hasLink=", hasLink,
-    "input.name=", input.name, "input.type=", input.type, "input.link=", input.link,
-    "output.name=", output.name, "output.type=", output.type,
-    "autoRenamed=", !!node.__csimpleAutoRenamed);
+  let changed = false;
 
   if (hasLink) {
-    const resolved = resolveInputType(graph, node, slot);
-    console.log("[CSimpleTools] resolved=", resolved);
     if (output.name === VALUE_INPUT && input.name === VALUE_INPUT) {
+      const resolved = resolveInputType(graph, node, slot);
       const newType = resolved || "*";
       const newName = resolved || VALUE_INPUT;
       output.type = newType;
@@ -96,7 +90,7 @@ function syncOutputType(node) {
       input.type = newType;
       input.name = newName;
       node.__csimpleAutoRenamed = true;
-      if (node.setDirtyCanvas) node.setDirtyCanvas(true, true);
+      changed = true;
     }
   } else {
     if (node.__csimpleAutoRenamed) {
@@ -106,8 +100,15 @@ function syncOutputType(node) {
       input.type = "*";
       input.name = VALUE_INPUT;
       node.__csimpleAutoRenamed = false;
-      if (node.setDirtyCanvas) node.setDirtyCanvas(true, true);
+      changed = true;
     }
+  }
+
+  if (changed) {
+    // Force the new Vue frontend to re-render the node's slots — setDirtyCanvas
+    // alone is not enough; we also nudge the canvas dirty flag.
+    if (node.setDirtyCanvas) node.setDirtyCanvas(true, true);
+    if (app.canvas && app.canvas.setDirty) app.canvas.setDirty(true, true);
   }
 }
 

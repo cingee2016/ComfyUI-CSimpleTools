@@ -86,6 +86,7 @@ function syncPassthroughOutput(node) {
   // mirror type onto the input slot (keep name stable for lookups; use label
   // for display so the port shows the type without breaking findInput)
   const input = node.inputs[slot];
+  console.log(input)
   input.dy_test = 1
   if (input.type !== newType) {
     input.type = newType;

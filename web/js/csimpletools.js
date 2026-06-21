@@ -70,38 +70,40 @@ function findInput(node, name) {
 }
 
 function syncOutputType(node) {
-  if (!node || !node.outputs || !node.outputs.length || !node.inputs) return;
+  if (!node || !node.outputs || !node.outputs.length || !node.inputs || !node.inputs[0]) return;
   const graph = getGraph();
   if (!graph) return;
-  const slot = findInput(node, VALUE_INPUT);
-  if (slot < 0) return;
+  // value input is always inputs[0]; use fixed index (not name-based lookup)
+  const slot = 0;
+  const input = node.inputs[slot];
   const output = node.outputs[0];
-  const hasLink = node.inputs[slot] && node.inputs[slot].link != null;
+  const hasLink = input.link != null;
 
   if (hasLink) {
-    // CONNECTED: only auto-rename if the slot still has its default name "value".
-    if (output.name === VALUE_INPUT) {
+    // CONNECTED: only auto-rename if BOTH slots still have the default name.
+    if (output.name === VALUE_INPUT && input.name === VALUE_INPUT) {
       const resolved = resolveInputType(graph, node, slot);
       const newType = resolved || "*";
       const newName = resolved || VALUE_INPUT;
       output.type = newType;
       output.name = newName;
       output.label = newName;
+      input.type = newType;
+      input.name = newName;
       node.__csimpleAutoRenamed = true;
       if (node.setDirtyCanvas) node.setDirtyCanvas(true, true);
     }
-    // If name !== "value" and no __csimpleAutoRenamed flag, the user renamed
-    // it manually → do nothing, respect their choice.
   } else {
-    // DISCONNECTED: only revert if WE set the name (flag is true).
+    // DISCONNECTED: only revert if WE set the names.
     if (node.__csimpleAutoRenamed) {
       output.type = "*";
       output.name = VALUE_INPUT;
       output.label = VALUE_INPUT;
+      input.type = "*";
+      input.name = VALUE_INPUT;
       node.__csimpleAutoRenamed = false;
       if (node.setDirtyCanvas) node.setDirtyCanvas(true, true);
     }
-    // If no flag, the user renamed manually → leave it alone.
   }
 }
 
@@ -114,11 +116,11 @@ function attachPassthrough(node) {
     syncOutputType(this);
     return r;
   };
+  // Poll the input link so we detect connect/disconnect reliably.
   let lastLink = null;
   const poll = () => {
     if (!node.graph) return;
-    const slot = findInput(node, VALUE_INPUT);
-    const current = slot >= 0 && node.inputs[slot] ? node.inputs[slot].link : null;
+    const current = node.inputs[0] ? node.inputs[0].link : null;
     if (current !== lastLink) {
       lastLink = current;
       syncOutputType(node);

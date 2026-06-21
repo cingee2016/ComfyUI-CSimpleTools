@@ -405,3 +405,139 @@ class CSimpleFormattedString:
 
     def format_string(self, format, a=None):  # noqa: ANN001, A002 - ComfyUI widget name
         return (self._format(a, format),)
+
+class CSimpleFormattedStringAB:
+    """Format an optional value ``a`` and/or the current date/time into a string.
+
+    A minimal take on the "Output Lists Combiner" pattern: a single ``format``
+    template (single-line widget) plus an optional wired value ``a``. Two field
+    names are recognised inside ``{...}`` placeholders:
+
+    * ``{a}``       — substitute the wired ``a`` value via ``str.format``.
+      ``{a:05d}`` / ``{a:.2f}`` / ``{a:#x}`` etc. (Python format specs) all work
+      when ``a`` is a compatible type. Only honoured when ``a`` is connected.
+    * ``{date:fmt}`` — substitute the current date/time formatted by Python
+      ``strftime`` directives. ``fmt`` is the strftime format string, e.g.
+      ``{date:%Y-%m-%d}`` -> ``"2026-06-21"``. Bare ``{date}`` (no spec) yields
+      the default ISO timestamp ``"%Y-%m-%d %H:%M:%S"``. The ``:`` and the spec
+      are required together; a lone ``{date:}`` is treated as the bare default.
+
+    Mix freely, e.g. ``"run_{date:%Y%m%d_%H%M%S}_{a:03d}.png"``. Escape braces
+    with ``{{...}}`` for literals.
+
+    Behaviour by connection state:
+
+    * **``a`` unwired** — only ``{date:...}`` substitution runs. The
+      ``str.format`` step is skipped entirely, so a pure-date template like
+      ``"{date:%Y-%m-%d}"`` returns just the timestamp (no stray ``"None"``).
+    * **no ``{...}`` placeholders at all** — the format string is returned
+      verbatim (useful as a constant / literal-text source).
+    * **``a`` wired and template has ``{a}``** — full ``str.format`` runs after
+      date expansion.
+
+    Robustness: if the template is malformed, references an unknown field
+    (e.g. ``{b}``), or applies a format spec incompatible with the value's type
+    (e.g. ``{a:05d}`` on a string), the node returns the template unchanged
+    rather than raising — so a bad template can never crash a running workflow.
+    A bad strftime spec inside ``{date:...}`` is also swallowed: the offending
+    placeholder is left verbatim and the rest of the template is still expanded.
+
+    ``a`` is an *optional* wildcard (``*``) input — there is no text widget to
+    type into, so it is only useful when wired. Wire an INT/FLOAT to use numeric
+    format specs, or a STRING for plain insertion. ``date`` is resolved from the
+    system clock at call time (it is not a user-visible input); pass an explicit
+    ``datetime`` via the ``now`` argument only for deterministic unit testing.
+    """
+
+    CATEGORY = "csimpletools/workflow"
+    RETURN_TYPES = ("STRING",)
+    RETURN_NAMES = ("string",)
+    FUNCTION = "format_string"
+
+    # strftime format used when a {date} placeholder carries no spec.
+    DEFAULT_DATE_FORMAT = "%Y-%m-%d %H:%M:%S"
+
+    # Matches {date} and {date:...} placeholders. Field name is fixed to "date";
+    # the spec (everything after the first colon) is captured without the colon.
+    # The negative lookbehind ``(?<!\{)`` stops us from matching inside a
+    # ``{{...}}`` str.format escape (e.g. ``{{date:%Y}}`` must stay literal).
+    # Closing "}}" inside the spec (e.g. {date:%H%M%S} — no braces) is not an
+    # issue because strftime specs never contain "}".
+    _DATE_PLACEHOLDER_RE = re.compile(r"(?<!\{)\{date(?::([^{}]*))?\}")
+
+    @classmethod
+    def INPUT_TYPES(cls):
+        return {
+            "required": {
+                "format": ("STRING", {"default": "{date:%Y-%m-%d}", "multiline": True}),
+            },
+            "optional": {
+                # ``a`` is an optional wildcard: wire an INT/FLOAT/STRING to use
+                # ``{a:fmt}`` substitutions. Like every wildcard slot in this
+                # suite it lives under ``optional`` — a required wildcard input
+                # left unwired breaks ComfyUI's graphToPrompt type resolution.
+                "a": (ANY, {}),
+                "b": (ANY, {}),
+            },
+        }
+
+    def _format_date_placeholders(self, template, now):  # noqa: ANN001, ANN202 - seam
+        """Pre-expand ``{date}`` / ``{date:fmt}`` placeholders via ``strftime``.
+
+        Each placeholder is replaced with ``now.strftime(fmt)`` where ``fmt`` is
+        the captured spec, or the node's :attr:`DEFAULT_DATE_FORMAT` for a bare
+        ``{date}``. A bad strftime spec (raises on formatting) leaves that
+        placeholder verbatim — the rest of the template is still expanded, so
+        one bad directive does not break the whole string. Never raises.
+        """
+        def repl(match):
+            spec = match.group(1)
+            # A bare {date} or {date:} (empty spec) both fall back to the
+            # default timestamp format.
+            fmt = spec if spec else self.DEFAULT_DATE_FORMAT
+            try:
+                return now.strftime(fmt)
+            except (ValueError, TypeError):
+                return match.group(0)  # leave the {date:...} literal on failure
+
+        return self._DATE_PLACEHOLDER_RE.sub(repl, template)
+
+    def _format(self, a, b, template, now=None):  # noqa: ANN001, ANN202 - pure seam
+        """Substitute ``a`` and/or the current date/time into ``template``.
+
+        ``{date:fmt}`` / ``{date}`` placeholders are always expanded via
+        ``strftime`` against ``now`` (defaults to the current wall-clock time).
+        When ``a`` is connected, ``str.format(a=...)`` then handles
+        ``{a}`` / ``{a:fmt}``; when ``a`` is ``None`` (unwired) the
+        ``str.format`` step is skipped entirely, so a pure-date template like
+        ``"{date:%Y-%m-%d}"`` produces just the timestamp with no stray
+        ``"None"``. A template with no placeholders at all is returned verbatim.
+
+        Returns the *original* template unchanged on any formatting error (bad
+        field name, incompatible format spec, stray ``{``), so the node never
+        raises. Note the original template — not the date-expanded one — is
+        returned, so a failed ``str.format`` never leaks an already-expanded
+        date back to the user.
+        """
+        if now is None:
+            now = datetime.now()
+        expanded = self._format_date_placeholders(template, now)
+        if a is not None and b is not None:
+            try:
+                return expanded.format(a=a, b=b)
+            except (ValueError, IndexError, KeyError, TypeError, AttributeError):
+                return template
+        if a is not None:
+            try:
+                return expanded.format(a=a)
+            except (ValueError, IndexError, KeyError, TypeError, AttributeError):
+                return template
+        if b is not None:
+            try:
+                return expanded.format(b=b)
+            except (ValueError, IndexError, KeyError, TypeError, AttributeError):
+                return template
+        return expanded
+
+    def format_string(self, format, a=None):  # noqa: ANN001, A002 - ComfyUI widget name
+        return (self._format(a, format),)

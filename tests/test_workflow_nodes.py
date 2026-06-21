@@ -10,6 +10,7 @@ Focuses on:
 """
 
 import os
+from datetime import datetime
 
 import pytest
 
@@ -18,6 +19,7 @@ from csimpletools_nodes.workflow_nodes import (
     CSimpleDirectoryClean,
     CSimpleDirectoryImageCount,
     CSimpleFirstExistingDirectory,
+    CSimpleFormattedString,
 )
 
 
@@ -446,3 +448,201 @@ class TestCSimpleAnyPassthrough:
         result = self.NODE().passthrough("x")
         assert isinstance(result, tuple)
         assert len(result) == 1
+
+
+class TestCSimpleFormattedString:
+    NODE = CSimpleFormattedString
+
+    # -- contract -----------------------------------------------------------
+    def test_category(self):
+        assert self.NODE.CATEGORY == "csimpletools/workflow"
+
+    def test_return_types(self):
+        assert self.NODE.RETURN_TYPES == ("STRING",)
+
+    def test_return_names(self):
+        assert self.NODE.RETURN_NAMES == ("string",)
+
+    def test_function_name(self):
+        assert self.NODE.FUNCTION == "format_string"
+
+    def test_input_types_structure(self):
+        required = self.NODE.INPUT_TYPES()["required"]
+        # a is the single variable slot, wildcard type so INT/FLOAT/STRING can
+        # be wired in for numeric format specs ({a:05d}) or plain insertion.
+        assert required["a"][0] == "*"
+        assert required["format"][0] == "STRING"
+        # default template is a plain {a} substitution
+        assert required["format"][1]["default"] == "{a}"
+
+    # -- behaviour: plain substitution -------------------------------------
+    @pytest.mark.parametrize(
+        "a, template, expected",
+        [
+            (42, "{a}", "42"),
+            (3.14, "{a}", "3.14"),
+            ("hello", "{a}", "hello"),
+            (True, "{a}", "True"),
+        ],
+    )
+    def test_plain_substitution(self, a, template, expected):
+        (result,) = self.NODE().format_string(a, template)
+        assert result == expected
+
+    def test_default_template_uses_brace_a(self):
+        # the widget default just inserts a verbatim
+        (result,) = self.NODE().format_string(7, "{a}")
+        assert result == "7"
+
+    # -- behaviour: numeric format specs -----------------------------------
+    @pytest.mark.parametrize(
+        "a, template, expected",
+        [
+            (5, "{a:05d}", "00005"),
+            (42, "img_{a:03d}.png", "img_042.png"),
+            (3.14159, "{a:.2f}", "3.14"),
+            (255, "{a:#x}", "0xff"),
+        ],
+    )
+    def test_numeric_format_specs(self, a, template, expected):
+        (result,) = self.NODE().format_string(a, template)
+        assert result == expected
+
+    def test_embedding_in_larger_string(self):
+        (result,) = self.NODE().format_string("cat", "prefix_{a}_suffix")
+        assert result == "prefix_cat_suffix"
+
+    # -- behaviour: literal braces & escapes -------------------------------
+    def test_escaped_braces_are_literal(self):
+        (result,) = self.NODE().format_string(1, "{{not a field}} {a}")
+        assert result == "{not a field} 1"
+
+    def test_template_without_field_is_unchanged(self):
+        (result,) = self.NODE().format_string(1, "no field here")
+        assert result == "no field here"
+
+    # -- behaviour: error robustness (never raise) -------------------------
+    @pytest.mark.parametrize(
+        "a, template",
+        [
+            # references a field other than the single allowed `a`
+            (1, "{b}"),
+            # stray single brace -> ValueError
+            (1, "{a"),
+            # format spec incompatible with the value's type
+            ("text", "{a:05d}"),
+            # float spec on an int is actually fine in Python, but a numeric
+            # spec on a non-numeric must not crash
+            ("text", "{a:.2f}"),
+        ],
+    )
+    def test_bad_template_returns_template_unchanged(self, a, template):
+        (result,) = self.NODE().format_string(a, template)
+        assert result == template
+
+    def test_format_never_raises(self):
+        node = self.NODE()
+        # exhaustive stress: a wide mix of values and templates must never raise
+        cases = [
+            (None, "{a}"),
+            (None, "{a:05d}"),
+            ([1, 2, 3], "{a}"),
+            ({"k": "v"}, "{a}"),
+            (object(), "{a}"),
+        ]
+        for a, template in cases:
+            (result,) = node.format_string(a, template)
+            assert isinstance(result, str)
+
+    # -- behaviour: helper seam --------------------------------------------
+    def test_format_helper_direct(self):
+        node = self.NODE()
+        assert node._format(5, "{a:05d}") == "00005"
+        # bad template -> template unchanged
+        assert node._format(1, "{b}") == "{b}"
+
+    def test_format_returns_tuple(self):
+        result = self.NODE().format_string(1, "{a}")
+        assert isinstance(result, tuple)
+        assert len(result) == 1
+
+    # -- behaviour: date / strftime placeholders ---------------------------
+    # date substitution is time-dependent, so we inject a fixed `now` via the
+    # _format(_now=...) seam for deterministic assertions.
+    NOW = datetime(2026, 6, 21, 14, 30, 45)
+
+    def test_date_strftime_spec(self):
+        (result,) = self.NODE().format_string(0, "{date:%Y-%m-%d}")
+        # no injection here — just confirm it produces today's date string and
+        # contains the expected separators. Full determinism is covered below.
+        assert len(result) == 10
+        assert result[4] == "-" and result[7] == "-"
+
+    def test_date_strftime_spec_deterministic(self):
+        node = self.NODE()
+        assert node._format(0, "{date:%Y-%m-%d}", now=self.NOW) == "2026-06-21"
+        assert node._format(0, "{date:%H:%M:%S}", now=self.NOW) == "14:30:45"
+        assert node._format(0, "{date:%Y%m%d_%H%M%S}", now=self.NOW) == "20260621_143045"
+
+    def test_date_bare_uses_default_format(self):
+        node = self.NODE()
+        # bare {date} -> DEFAULT_DATE_FORMAT ("%Y-%m-%d %H:%M:%S")
+        assert node._format(0, "{date}", now=self.NOW) == "2026-06-21 14:30:45"
+
+    def test_date_empty_spec_treated_as_bare(self):
+        node = self.NODE()
+        # {date:} (colon, empty spec) collapses to the bare default too
+        assert node._format(0, "{date:}", now=self.NOW) == "2026-06-21 14:30:45"
+
+    def test_date_and_a_combined(self):
+        node = self.NODE()
+        result = node._format(42, "run_{date:%Y%m%d}_{a:03d}.png", now=self.NOW)
+        assert result == "run_20260621_042.png"
+
+    def test_date_preserves_surrounding_text(self):
+        node = self.NODE()
+        result = node._format(0, "before {date:%Y} after", now=self.NOW)
+        assert result == "before 2026 after"
+
+    def test_date_multiple_placeholders(self):
+        node = self.NODE()
+        result = node._format(0, "{date:%Y}-{date:%m}-{date:%d}", now=self.NOW)
+        assert result == "2026-06-21"
+
+    def test_date_does_not_clash_with_a_strformat(self):
+        # {date:...} uses strftime, {a:...} uses str.format — the two must not
+        # interfere with each other in the same template.
+        node = self.NODE()
+        result = node._format(3.14159, "{a:.2f} @ {date:%Y}", now=self.NOW)
+        assert result == "3.14 @ 2026"
+
+    def test_date_escaped_braces_stay_literal(self):
+        # {{date:%Y}} is a str.format escape -> literal braces, NOT a date field
+        node = self.NODE()
+        result = node._format(0, "{{date:%Y}}", now=self.NOW)
+        assert result == "{date:%Y}"
+
+    def test_date_unknown_field_after_expansion_returns_template(self):
+        # {date} expands fine, but {b} is unknown to str.format -> the whole
+        # template is returned unchanged (after date expansion the {b} still
+        # raises, so the original template is returned per the never-raise rule).
+        node = self.NODE()
+        result = node._format(0, "{date:%Y} {b}", now=self.NOW)
+        assert result == "{date:%Y} {b}"
+
+    def test_date_bad_strftime_returns_template_unchanged(self):
+        # When strftime itself raises (e.g. platform-specific failure), the
+        # placeholder is left verbatim by the date pass. But that leftover
+        # "{date:%Y-%m-%d}" is then re-interpreted by str.format as a reference
+        # to field "date" (which we don't supply) -> KeyError -> the whole
+        # template is returned unchanged, per the never-raise contract.
+        # We force the raise deterministically via a stub whose strftime raises
+        # (invalid directives like %Q are platform-dependent: on macOS they
+        # render as "Q" rather than raising).
+        class FailingClock:
+            def strftime(self, fmt):  # noqa: ANN001, ANN202
+                raise ValueError("simulated strftime failure")
+
+        node = self.NODE()
+        result = node._format(7, "{date:%Y-%m-%d} {a}", now=FailingClock())
+        assert result == "{date:%Y-%m-%d} {a}"

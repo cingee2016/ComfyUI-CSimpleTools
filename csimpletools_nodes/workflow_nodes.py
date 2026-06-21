@@ -11,6 +11,8 @@ running ComfyUI.
 from __future__ import annotations
 
 import os
+import re
+from datetime import datetime
 
 # Wildcard type accepted by ComfyUI — matches anything. Used for the generic
 # routing / pass-through nodes below.
@@ -277,3 +279,107 @@ class CSimpleAnyReroute:
 
     def reroute(self, value=None):  # noqa: ANN001
         return (value,)
+
+
+class CSimpleFormattedString:
+    """Format a single value ``a`` and/or the current date/time into a string.
+
+    A minimal take on the "Output Lists Combiner" pattern: instead of many
+    ``{a}``/``{b}``/... slots it exposes exactly one variable ``a`` (any type)
+    plus a ``format`` template, and returns the substituted string. Two field
+    names are recognised inside ``{...}`` placeholders:
+
+    * ``{a}``       — substitute the wired ``a`` value via ``str.format``.
+      ``{a:05d}`` / ``{a:.2f}`` / ``{a:#x}`` etc. (Python format specs) all work
+      when ``a`` is a compatible type.
+    * ``{date:fmt}`` — substitute the current date/time formatted by Python
+      ``strftime`` directives. ``fmt`` is the strftime format string, e.g.
+      ``{date:%Y-%m-%d}`` -> ``"2026-06-21"``. Bare ``{date}`` (no spec) yields
+      the default ISO timestamp ``"%Y-%m-%d %H:%M:%S"``. The ``:`` and the spec
+      are required together; a lone ``{date:}`` is treated as the bare default.
+
+    Mix freely, e.g. ``"run_{date:%Y%m%d_%H%M%S}_{a:03d}.png"``. Escape braces
+    with ``{{...}}`` for literals.
+
+    Robustness: if the template is malformed, references an unknown field
+    (e.g. ``{b}``), or applies a format spec incompatible with the value's type
+    (e.g. ``{a:05d}`` on a string), the node returns the template unchanged
+    rather than raising — so a bad template can never crash a running workflow.
+    A bad strftime spec inside ``{date:...}`` is also swallowed: the offending
+    placeholder is left verbatim and the rest of the template is still expanded.
+
+    ``a`` is a wildcard (``*``) input, so it must be *wired* (there is no text
+    widget to type into) — wire an INT/FLOAT to use numeric format specs, or a
+    STRING for plain insertion. ``date`` is resolved from the system clock at
+    call time (it is not a user-visible input); pass an explicit ``datetime``
+    via the ``_now`` argument only for deterministic unit testing.
+    """
+
+    CATEGORY = "csimpletools/workflow"
+    RETURN_TYPES = ("STRING",)
+    RETURN_NAMES = ("string",)
+    FUNCTION = "format_string"
+
+    # strftime format used when a {date} placeholder carries no spec.
+    DEFAULT_DATE_FORMAT = "%Y-%m-%d %H:%M:%S"
+
+    # Matches {date} and {date:...} placeholders. Field name is fixed to "date";
+    # the spec (everything after the first colon) is captured without the colon.
+    # The negative lookbehind ``(?<!\{)`` stops us from matching inside a
+    # ``{{...}}`` str.format escape (e.g. ``{{date:%Y}}`` must stay literal).
+    # Closing "}}" inside the spec (e.g. {date:%H%M%S} — no braces) is not an
+    # issue because strftime specs never contain "}".
+    _DATE_PLACEHOLDER_RE = re.compile(r"(?<!\{)\{date(?::([^{}]*))?\}")
+
+    @classmethod
+    def INPUT_TYPES(cls):
+        return {
+            "required": {
+                "a": (ANY, {}),
+                "format": ("STRING", {"default": "{a}", "multiline": True}),
+            },
+        }
+
+    def _format_date_placeholders(self, template, now):  # noqa: ANN001, ANN202 - seam
+        """Pre-expand ``{date}`` / ``{date:fmt}`` placeholders via ``strftime``.
+
+        Each placeholder is replaced with ``now.strftime(fmt)`` where ``fmt`` is
+        the captured spec, or the node's :attr:`DEFAULT_DATE_FORMAT` for a bare
+        ``{date}``. A bad strftime spec (raises on formatting) leaves that
+        placeholder verbatim — the rest of the template is still expanded, so
+        one bad directive does not break the whole string. Never raises.
+        """
+        def repl(match):
+            spec = match.group(1)
+            # A bare {date} or {date:} (empty spec) both fall back to the
+            # default timestamp format.
+            fmt = spec if spec else self.DEFAULT_DATE_FORMAT
+            try:
+                return now.strftime(fmt)
+            except (ValueError, TypeError):
+                return match.group(0)  # leave the {date:...} literal on failure
+
+        return self._DATE_PLACEHOLDER_RE.sub(repl, template)
+
+    def _format(self, a, template, now=None):  # noqa: ANN001, ANN202 - pure seam
+        """Substitute ``a`` and the current date/time into ``template``.
+
+        ``{date:fmt}`` / ``{date}`` placeholders are expanded first via
+        ``strftime`` against ``now`` (defaults to the current wall-clock time),
+        then ``str.format(a=...)`` handles ``{a}`` / ``{a:fmt}``. Returns the
+        *original* template unchanged on any formatting error (bad field name,
+        incompatible format spec, stray ``{``), so the node never raises. Note
+        the original template — not the date-expanded one — is returned, so a
+        failed ``str.format`` never leaks an already-expanded date back to the
+        user.
+        """
+        if now is None:
+            now = datetime.now()
+        expanded = self._format_date_placeholders(template, now)
+        try:
+            return expanded.format(a=a)
+        except (ValueError, IndexError, KeyError, TypeError, AttributeError):
+            return template
+
+    def format_string(self, a, format):  # noqa: ANN001, A002 - ComfyUI widget name
+        return (self._format(a, format),)

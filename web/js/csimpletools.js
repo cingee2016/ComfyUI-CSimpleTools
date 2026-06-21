@@ -69,35 +69,40 @@ function findInput(node, name) {
   return node.inputs.findIndex((i) => i && i.name === name);
 }
 
-function syncPassthroughOutput(node) {
+function syncOutputType(node) {
   if (!node || !node.outputs || !node.outputs.length || !node.inputs) return;
   const graph = getGraph();
   if (!graph) return;
-  // Find the value input slot by index (stable) — NOT by name, because we
-  // rename the slot's label below, which would break name-based lookup on
-  // subsequent calls (the "reconnect doesn't sync" bug).
   const slot = findInput(node, VALUE_INPUT);
   if (slot < 0) return;
-  let resolved = null;
-  if (node.inputs[slot]) resolved = resolveInputType(graph, node, slot);
-  const newType = resolved || "*";
-  const newName = resolved || VALUE_INPUT;
-  let changed = false;
-  // mirror type onto the input slot (keep name stable for lookups; use label
-  // for display so the port shows the type without breaking findInput)
-  const input = node.inputs[slot];
-  if (input.type !== newType) { input.type = newType; changed = true; }
-  if (resolved) {
-    if (input.label !== newType) { input.label = newType; changed = true; }
-  } else {
-    if (input.label) { input.label = ""; changed = true; }
-  }
-  // mirror type + name onto the output slot
   const output = node.outputs[0];
-  if (output.type !== newType) { output.type = newType; changed = true; }
-  if (output.name !== newName) { output.name = newName; changed = true; }
-  if (output.label !== newName) { output.label = newName; changed = true; }
-  if (changed && node.setDirtyCanvas) node.setDirtyCanvas(true, true);
+  const hasLink = node.inputs[slot] && node.inputs[slot].link != null;
+
+  if (hasLink) {
+    // CONNECTED: only auto-rename if the slot still has its default name "value".
+    if (output.name === VALUE_INPUT) {
+      const resolved = resolveInputType(graph, node, slot);
+      const newType = resolved || "*";
+      const newName = resolved || VALUE_INPUT;
+      output.type = newType;
+      output.name = newName;
+      output.label = newName;
+      node.__csimpleAutoRenamed = true;
+      if (node.setDirtyCanvas) node.setDirtyCanvas(true, true);
+    }
+    // If name !== "value" and no __csimpleAutoRenamed flag, the user renamed
+    // it manually → do nothing, respect their choice.
+  } else {
+    // DISCONNECTED: only revert if WE set the name (flag is true).
+    if (node.__csimpleAutoRenamed) {
+      output.type = "*";
+      output.name = VALUE_INPUT;
+      output.label = VALUE_INPUT;
+      node.__csimpleAutoRenamed = false;
+      if (node.setDirtyCanvas) node.setDirtyCanvas(true, true);
+    }
+    // If no flag, the user renamed manually → leave it alone.
+  }
 }
 
 function attachPassthrough(node) {
@@ -106,7 +111,7 @@ function attachPassthrough(node) {
   const original = node.onConnectionsChange;
   node.onConnectionsChange = function (...args) {
     const r = original ? original.apply(this, args) : undefined;
-    syncPassthroughOutput(this);
+    syncOutputType(this);
     return r;
   };
   let lastLink = null;
@@ -116,12 +121,12 @@ function attachPassthrough(node) {
     const current = slot >= 0 && node.inputs[slot] ? node.inputs[slot].link : null;
     if (current !== lastLink) {
       lastLink = current;
-      syncPassthroughOutput(node);
+      syncOutputType(node);
     }
     requestAnimationFrame(poll);
   };
   requestAnimationFrame(poll);
-  syncPassthroughOutput(node);
+  syncOutputType(node);
 }
 
 function attachAllPassthrough() {

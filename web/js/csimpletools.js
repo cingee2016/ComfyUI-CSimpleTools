@@ -75,10 +75,7 @@ function needChangeLabel(slot) {
   if (label === "" || label === "value") {
     return true;
   }
-  if (label !== auto_label) {
-    return false;
-  }
-  return true;
+  return label === auto_label;
 }
 
 function syncPassthroughOutput(node) {

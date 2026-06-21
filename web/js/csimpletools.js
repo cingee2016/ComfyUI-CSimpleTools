@@ -61,7 +61,7 @@ function resolveInputType(graph, node, inputSlot) {
 // CSimpleAnyPassthrough — dynamic output type (hook-independent runtime)
 // ===========================================================================
 
-const PASSTHROUGH_NODE = "CSimpleAnyPassthrough";
+const DYNAMIC_TYPE_NODES = ["CSimpleAnyPassthrough", "CSimpleAnyReroute"];
 const VALUE_INPUT = "value";
 
 function findInput(node, name) {
@@ -114,17 +114,17 @@ function attachAllPassthrough() {
   const graph = getGraph();
   if (!graph || !graph._nodes) return;
   for (const node of graph._nodes) {
-    if (node && node.type === PASSTHROUGH_NODE) attachPassthrough(node);
+    if (node && DYNAMIC_TYPE_NODES.includes(node.type)) attachPassthrough(node);
   }
 }
 
 app.registerExtension({
   name: EXTENSION_ID,
   async nodeCreated(node) {
-    if (node && node.type === PASSTHROUGH_NODE) attachPassthrough(node);
+    if (node && DYNAMIC_TYPE_NODES.includes(node.type)) attachPassthrough(node);
   },
   async loadedGraphNode(node) {
-    if (node && node.type === PASSTHROUGH_NODE) attachPassthrough(node);
+    if (node && DYNAMIC_TYPE_NODES.includes(node.type)) attachPassthrough(node);
   },
   async setup() {
     setTimeout(attachAllPassthrough, 0);

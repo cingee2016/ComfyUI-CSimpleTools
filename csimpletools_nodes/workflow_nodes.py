@@ -252,3 +252,28 @@ class CSimpleAnyPassthrough:
         # upstream type intact.
         del after_1, after_2, after_3, after_4, after_5
         return (value,)
+
+
+class CSimpleAnyReroute:
+    """Pass a single value through unchanged, preserving its type.
+
+    A minimal wildcard passthrough with just one ``value`` input and one
+    ``value`` output — no topology pins. Use it to reroute/clean up wires
+    without changing the data.
+    """
+
+    CATEGORY = "csimpletools/workflow"
+    RETURN_TYPES = (ANY,)
+    RETURN_NAMES = ("value",)
+    FUNCTION = "reroute"
+
+    @classmethod
+    def INPUT_TYPES(cls):
+        return {
+            "optional": {
+                "value": (ANY, {}),
+            },
+        }
+
+    def reroute(self, value=None):  # noqa: ANN001
+        return (value,)

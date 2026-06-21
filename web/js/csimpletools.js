@@ -72,7 +72,7 @@ function findInput(node, name) {
 function needChangeLabel(slot) {
   const label = slot.label;
   const auto_label = slot.auto_label;
-  if (label === "" || label === "value") {
+  if (label === "" || label === "*" || label === "value") {
     return true;
   }
   return label === auto_label;
@@ -95,7 +95,6 @@ function syncPassthroughOutput(node) {
   // mirror type onto the input slot (keep name stable for lookups; use label
   // for display so the port shows the type without breaking findInput)
   const input = node.inputs[slot];
-  console.log(input)
   if (input.type !== newType) {
     input.type = newType;
     changed = true;
@@ -119,7 +118,6 @@ function syncPassthroughOutput(node) {
   }
   // mirror type + name onto the output slot
   const output = node.outputs[0];
-  console.log(output)
   if (output.type !== newType) {
     output.type = newType;
     changed = true;

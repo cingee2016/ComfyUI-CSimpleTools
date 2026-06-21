@@ -344,7 +344,7 @@ class CSimpleFormattedString:
     def INPUT_TYPES(cls):
         return {
             "required": {
-                "format": ("STRING", {"default": "{date:%Y-%m-%d}", "multiline": False}),
+                "format": ("STRING", {"default": "{date:%Y-%m-%d}", "multiline": True}),
             },
             "optional": {
                 # ``a`` is an optional wildcard: wire an INT/FLOAT/STRING to use

@@ -21,6 +21,7 @@ from csimpletools_nodes.workflow_nodes import (
     CSimpleDirectoryClean,
     CSimpleDirectoryImageCount,
     CSimpleFirstExistingDirectory,
+    CSimpleFormattedString,
 )
 
 NODE_CLASS_MAPPINGS = {
@@ -33,6 +34,7 @@ NODE_CLASS_MAPPINGS = {
     "CSimpleFirstExistingDirectory": CSimpleFirstExistingDirectory,
     "CSimpleAnyPassthrough": CSimpleAnyPassthrough,
     "CSimpleAnyReroute": CSimpleAnyReroute,
+    "CSimpleFormattedString": CSimpleFormattedString,
 }
 
 NODE_DISPLAY_NAME_MAPPINGS = {
@@ -45,6 +47,7 @@ NODE_DISPLAY_NAME_MAPPINGS = {
     "CSimpleFirstExistingDirectory": "CSimple First Existing Directory",
     "CSimpleAnyPassthrough": "CSimple Any Passthrough",
     "CSimpleAnyReroute": "CSimple Any Reroute",
+    "CSimpleFormattedString": "CSimple Formatted String",
 }
 
 __all__ = ["NODE_CLASS_MAPPINGS", "NODE_DISPLAY_NAME_MAPPINGS"]

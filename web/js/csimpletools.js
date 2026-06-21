@@ -70,6 +70,7 @@ function findInput(node, name) {
 }
 
 function syncPassthroughOutput(node) {
+  console.log(node)
   if (!node || !node.outputs || !node.outputs.length || !node.inputs) return;
   const graph = getGraph();
   if (!graph) return;
@@ -86,17 +87,35 @@ function syncPassthroughOutput(node) {
   // mirror type onto the input slot (keep name stable for lookups; use label
   // for display so the port shows the type without breaking findInput)
   const input = node.inputs[slot];
-  if (input.type !== newType) { input.type = newType; changed = true; }
+  if (input.type !== newType) {
+    input.type = newType;
+    changed = true;
+  }
   if (resolved) {
-    if (input.label !== newType) { input.label = newType; changed = true; }
+    if (input.label !== newType) {
+      input.label = newType;
+      changed = true;
+    }
   } else {
-    if (input.label) { input.label = ""; changed = true; }
+    if (input.label) {
+      input.label = "";
+      changed = true;
+    }
   }
   // mirror type + name onto the output slot
   const output = node.outputs[0];
-  if (output.type !== newType) { output.type = newType; changed = true; }
-  if (output.name !== newName) { output.name = newName; changed = true; }
-  if (output.label !== newName) { output.label = newName; changed = true; }
+  if (output.type !== newType) {
+    output.type = newType;
+    changed = true;
+  }
+  if (output.name !== newName) {
+    output.name = newName;
+    changed = true;
+  }
+  if (output.label !== newName) {
+    output.label = newName;
+    changed = true;
+  }
   if (changed && node.setDirtyCanvas) node.setDirtyCanvas(true, true);
 }
 
@@ -113,7 +132,8 @@ function attachPassthrough(node) {
   const poll = () => {
     if (!node.graph) return;
     const slot = findInput(node, VALUE_INPUT);
-    const current = slot >= 0 && node.inputs[slot] ? node.inputs[slot].link : null;
+    const current =
+      slot >= 0 && node.inputs[slot] ? node.inputs[slot].link : null;
     if (current !== lastLink) {
       lastLink = current;
       syncPassthroughOutput(node);

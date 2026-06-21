@@ -76,37 +76,18 @@ function syncOutputType(node) {
   const slot = 0;
   const input = node.inputs[slot];
   const output = node.outputs[0];
-  const hasLink = input.link != null;
+  let resolved = null;
+  if (input.link != null) resolved = resolveInputType(graph, node, slot);
+  const newType = resolved || "*";
+  const newName = resolved || VALUE_INPUT;
   let changed = false;
-
-  if (hasLink) {
-    if (output.name === VALUE_INPUT && input.name === VALUE_INPUT) {
-      const resolved = resolveInputType(graph, node, slot);
-      const newType = resolved || "*";
-      const newName = resolved || VALUE_INPUT;
-      output.type = newType;
-      output.name = newName;
-      output.label = newName;
-      input.type = newType;
-      input.name = newName;
-      node.__csimpleAutoRenamed = true;
-      changed = true;
-    }
-  } else {
-    if (node.__csimpleAutoRenamed) {
-      output.type = "*";
-      output.name = VALUE_INPUT;
-      output.label = VALUE_INPUT;
-      input.type = "*";
-      input.name = VALUE_INPUT;
-      node.__csimpleAutoRenamed = false;
-      changed = true;
-    }
-  }
-
+  // Mirror type + name onto both input and output slots unconditionally.
+  if (input.type !== newType) { input.type = newType; changed = true; }
+  if (input.name !== newName) { input.name = newName; changed = true; }
+  if (output.type !== newType) { output.type = newType; changed = true; }
+  if (output.name !== newName) { output.name = newName; changed = true; }
+  if (output.label !== newName) { output.label = newName; changed = true; }
   if (changed) {
-    // Force the new Vue frontend to re-render the node's slots — setDirtyCanvas
-    // alone is not enough; we also nudge the canvas dirty flag.
     if (node.setDirtyCanvas) node.setDirtyCanvas(true, true);
     if (app.canvas && app.canvas.setDirty) app.canvas.setDirty(true, true);
   }

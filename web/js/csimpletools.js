@@ -73,16 +73,21 @@ function syncOutputType(node) {
   if (!node || !node.outputs || !node.outputs.length || !node.inputs || !node.inputs[0]) return;
   const graph = getGraph();
   if (!graph) return;
-  // value input is always inputs[0]; use fixed index (not name-based lookup)
   const slot = 0;
   const input = node.inputs[slot];
   const output = node.outputs[0];
   const hasLink = input.link != null;
 
+  console.log("[CSimpleTools] syncOutputType: node=", node.id,
+    "hasLink=", hasLink,
+    "input.name=", input.name, "input.type=", input.type, "input.link=", input.link,
+    "output.name=", output.name, "output.type=", output.type,
+    "autoRenamed=", !!node.__csimpleAutoRenamed);
+
   if (hasLink) {
-    // CONNECTED: only auto-rename if BOTH slots still have the default name.
+    const resolved = resolveInputType(graph, node, slot);
+    console.log("[CSimpleTools] resolved=", resolved);
     if (output.name === VALUE_INPUT && input.name === VALUE_INPUT) {
-      const resolved = resolveInputType(graph, node, slot);
       const newType = resolved || "*";
       const newName = resolved || VALUE_INPUT;
       output.type = newType;
@@ -94,7 +99,6 @@ function syncOutputType(node) {
       if (node.setDirtyCanvas) node.setDirtyCanvas(true, true);
     }
   } else {
-    // DISCONNECTED: only revert if WE set the names.
     if (node.__csimpleAutoRenamed) {
       output.type = "*";
       output.name = VALUE_INPUT;

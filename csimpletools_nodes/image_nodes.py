@@ -67,7 +67,7 @@ class CSimpleImageListSize:
     def size(self, images):  # noqa: ANN001, ANN202
         return (self._list_size(images),)
 
-class CSimpleImageReList:
+class CSimpleImageListPackage:
     CATEGORY = "csimpletools/image"
     RETURN_TYPES = (IMAGE, "INT")
     RETURN_NAMES = ("images", "count")

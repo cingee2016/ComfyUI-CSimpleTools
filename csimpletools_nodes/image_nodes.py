@@ -12,9 +12,13 @@ unit-tested in isolation.
 
 from __future__ import annotations
 
+import logging
 import os
 
 from csimpletools_nodes.utils import ImagePath
+
+# 自定义日志器，区分你的插件
+logger = logging.getLogger("comfy.csimpletools")
 
 # ComfyUI image tensors are torch tensors of shape ``[B, H, W, C]`` with values
 # in ``[0, 1]``. We accept them by name and stay stringly-typed here so this
@@ -442,7 +446,7 @@ class CSimpleImageSave:
     def IS_CHANGED(cls, image, directory, filename_prefix, filename_suffix):  # noqa: ANN001, ANN206
         img_id = str(id(image))
         cache_key = f"{img_id}|{directory}|{filename_prefix}|{filename_suffix}"
-        print(">>>>>>>>>>>>>>>  cache_key:  ", cache_key)
+        logger.info(">>>>>>>>>>>>>>>  cache_key:  ", cache_key)
         return cache_key
 
     def _tensor_to_pil(self, tensor):  # noqa: ANN001, ANN202 - pure seam

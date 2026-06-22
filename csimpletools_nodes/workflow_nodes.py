@@ -10,12 +10,15 @@ running ComfyUI.
 
 from __future__ import annotations
 
+import logging
 import os
 import re
 import time
 from datetime import datetime
 
 from csimpletools_nodes.utils import ImagePath
+
+logger = logging.getLogger("comfy.csimpletools")
 
 # Wildcard type accepted by ComfyUI — matches anything. Used for the generic
 # routing / pass-through nodes below.

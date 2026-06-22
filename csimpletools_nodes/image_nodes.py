@@ -351,7 +351,10 @@ class CSimpleImageListLoad:
             with PILImage.open(path) as img:
                 img = img.convert("RGB")
                 arr = np.array(img).astype(np.float32) / 255.0  # [H, W, C]
-            return torch.from_numpy(arr)
+            tensor_hwc = torch.from_numpy(arr)
+            # HWC -> CHW 再增加batch维度 [1, C, H, W]
+            tensor_bchw = tensor_hwc.permute(2, 0, 1).unsqueeze(0)
+            return tensor_bchw
         except (OSError, ValueError):
             return None
 

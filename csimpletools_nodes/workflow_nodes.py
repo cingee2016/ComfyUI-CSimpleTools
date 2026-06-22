@@ -65,6 +65,57 @@ class CSimpleDirectoryImageCount:
         return (directory, self._count_images(directory))
 
 
+class CSimpleDirectoryImageTask:
+    """Task image files in a directory.
+
+    Scans ``directory`` (non-recursively) and returns how many files match the
+    accepted image extensions ``['.jpg', '.jpeg', '.png', '.webp']`` (case
+    insensitive). Returns ``0`` for an empty directory or a path that is not a
+    directory; this keeps workflows robust to missing/placeholder paths.
+
+    Outputs:
+    * ``directory`` — the input directory path, echoed back so downstream
+      nodes can consume it.
+    * ``count``    — number of matching image files.
+    * ``batchtask`` — number of tasks to process.
+    """
+
+    CATEGORY = "csimpletools/workflow"
+    RETURN_TYPES = ("STRING", "INT", "INT", "INT")
+    RETURN_NAMES = ("directory", "count", "batch", "batch_size")
+    FUNCTION = "count"
+
+    @classmethod
+    def INPUT_TYPES(cls):
+        return {
+            "required": {
+                "directory": ("STRING", {"default": "", "multiline": False}),
+                "batch_size": ("INT", {"default": 20}),
+            },
+        }
+
+    def _count_images(self, directory):  # noqa: ANN001, ANN202 - pure seam for testing
+        """Return the number of image files directly inside ``directory``.
+
+        Returns ``0`` if the path does not exist or is not a directory so the
+        node never crashes a running workflow on a bad path.
+        """
+        if not directory or not os.path.isdir(directory):
+            return 0
+        paths = ImagePath.collect_paths(directory, include_subdirectories=False)
+        return len(paths)
+
+    def count(self, directory, batch_size):  # noqa: ANN001, ANN202
+        """Return the number of image files directly inside ``directory``.
+
+        Returns ``0`` if the path does not exist or is not a directory so the
+        node never crashes a running workflow on a bad path.
+        """
+        count = self._count_images(directory)
+        batch = count / batch_size + 1
+        return (directory, count, batch, batch_size)
+
+
 class CSimpleDirectoryClean:
     """Clear the files in a directory.
 

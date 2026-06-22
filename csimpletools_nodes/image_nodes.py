@@ -72,9 +72,9 @@ class CSimpleImageListPack:
     CATEGORY = "csimpletools/image"
     RETURN_TYPES = (IMAGE, "INT")
     RETURN_NAMES = ("images", "count")
-    OUTPUT_IS_LIST = (True,)
+    OUTPUT_IS_LIST = (True, False)
     FUNCTION = "relist"
-    INPUT_IS_LIST = True
+    INPUT_IS_LIST = (True, False)
 
     @classmethod
     def INPUT_TYPES(cls):
@@ -107,7 +107,7 @@ class CSimpleImageListUnpack:
     RETURN_NAMES = ("images",)
     OUTPUT_IS_LIST = (True,)
     FUNCTION = "relist"
-    INPUT_IS_LIST = True
+    INPUT_IS_LIST = (True, False)
 
     @classmethod
     def INPUT_TYPES(cls):

@@ -562,7 +562,7 @@ class CSimpleTimestamp:
         return {
             "required": {},
             "optional": {
-                "a": ("FLOAT", {"default": 0.0}),
+                "from_time": ("FLOAT", {"default": 0.0}),
             },
         }
 
@@ -571,7 +571,7 @@ class CSimpleTimestamp:
         # Always return a new value so the node always re-executes.
         return float("NaN")
 
-    def get_timestamp(self, a=0.0):  # noqa: ANN001
-        return (time.time() - a,)
+    def get_timestamp(self, from_time=0.0):  # noqa: ANN001
+        return (time.time() - from_time,)
 
 

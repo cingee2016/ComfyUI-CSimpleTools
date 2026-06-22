@@ -104,6 +104,7 @@ class CSimpleImageListPackSize:
         crashes on bad input.
         """
         # Case 1: a Python list/tuple of images (the INPUT_IS_LIST shape).
+        print(pack)
         if isinstance(images, (list, tuple)):
             if isinstance(pack, int):
                 return len(images) / pack + 1

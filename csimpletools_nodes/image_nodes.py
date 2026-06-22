@@ -91,7 +91,7 @@ class CSimpleImageReList:
         return self.group_by_n(images, 5)
 
     def relist(self, images):  # noqa: ANN001, ANN202
-        return (self._relist(images), )
+        return self._relist(images)
 
 
 class CSimpleImageListSave:

@@ -12,13 +12,9 @@ unit-tested in isolation.
 
 from __future__ import annotations
 
-import logging
 import os
 
 from csimpletools_nodes.utils import ImagePath
-
-# 自定义日志器，区分你的插件
-logger = logging.getLogger("comfy.csimpletools")
 
 # ComfyUI image tensors are torch tensors of shape ``[B, H, W, C]`` with values
 # in ``[0, 1]``. We accept them by name and stay stringly-typed here so this
@@ -161,7 +157,7 @@ class CSimpleImageListSave:
     RETURN_NAMES = ("count",)
     FUNCTION = "save"
     INPUT_IS_LIST = True
-    # OUTPUT_NODE = True
+    OUTPUT_NODE = True
 
     @classmethod
     def INPUT_TYPES(cls):
@@ -175,10 +171,10 @@ class CSimpleImageListSave:
             },
         }
 
-    # @classmethod
-    # def IS_CHANGED(cls, images, directory, filename_prefix, filename_suffix, clean_before_save):  # noqa: ANN001, ANN206
-    #     # always re-execute (re-save) regardless of cached outputs
-    #     return float("NaN")
+    @classmethod
+    def IS_CHANGED(cls, images, directory, filename_prefix, filename_suffix, clean_before_save):  # noqa: ANN001, ANN206
+        # always re-execute (re-save) regardless of cached outputs
+        return float("NaN")
 
     def _normalise_images(self, images):
         """Return a flat list of single-image tensors ``[1,H,W,C]``.
@@ -429,7 +425,7 @@ class CSimpleImageSave:
     RETURN_TYPES = (IMAGE,)
     RETURN_NAMES = ("image",)
     FUNCTION = "save"
-    # OUTPUT_NODE = True
+    OUTPUT_NODE = True
 
     @classmethod
     def INPUT_TYPES(cls):
@@ -444,10 +440,7 @@ class CSimpleImageSave:
 
     @classmethod
     def IS_CHANGED(cls, image, directory, filename_prefix, filename_suffix):  # noqa: ANN001, ANN206
-        img_id = str(id(image))
-        cache_key = f"{img_id}|{directory}|{filename_prefix}|{filename_suffix}"
-        logger.info(f">>>>>>>>>>>>>>>  cache_key:  {cache_key}")
-        return cache_key
+        return float("NaN")
 
     def _tensor_to_pil(self, tensor):  # noqa: ANN001, ANN202 - pure seam
         """Convert a single ``[H,W,C]`` float tensor (range [0,1]) to a PIL image."""

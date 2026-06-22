@@ -67,6 +67,7 @@ class CSimpleImageListSize:
     def size(self, images):  # noqa: ANN001, ANN202
         return (self._list_size(images),)
 
+
 class CSimpleImageListPack:
     CATEGORY = "csimpletools/image"
     RETURN_TYPES = (IMAGE, "INT")
@@ -80,20 +81,47 @@ class CSimpleImageListPack:
         return {
             "required": {
                 "images": (IMAGE,),
-                "pack": ("INT",{}),
+                "pack": ("INT", {"default": 5}),
             },
         }
-    
+
     def group_by_n(self, lst, n):
         # 步长n截取，最后不足n个自成一组
-        return [lst[i:i+n] for i in range(0, len(lst), n)]
+        return [lst[i : i + n] for i in range(0, len(lst), n)]
 
-    def _relist(self, images):  # noqa: ANN001, ANN202 - pure seam for testing
-        return self.group_by_n(images, 5)
+    def _relist(self, images, pack):  # noqa: ANN001, ANN202 - pure seam for testing
+        return self.group_by_n(images, pack)
 
-    def relist(self, images):  # noqa: ANN001, ANN202
-        lst = self._relist(images)
+    def relist(self, images, pack):  # noqa: ANN001, ANN202
+        lst = self._relist(images, pack)
         return (lst, len(lst))
+
+
+class CSimpleImageListUnpack:
+    CATEGORY = "csimpletools/image"
+    RETURN_TYPES = (IMAGE,)
+    RETURN_NAMES = ("images",)
+    OUTPUT_IS_LIST = (True,)
+    FUNCTION = "relist"
+    INPUT_IS_LIST = True
+
+    @classmethod
+    def INPUT_TYPES(cls):
+        return {
+            "required": {
+                "images": (IMAGE,),
+                "unpack": ("INT", {"default": 0}),
+            },
+        }
+
+    def _relist(self, images, unpack):
+        size = len(images)
+        if unpack < size:  # noqa: ANN001, ANN202 - pure seam for testing
+            return images[unpack]  # noqa: ANN001, ANN202 - pure seam for testing
+        return []
+
+    def relist(self, images, unpack):  # noqa: ANN001, ANN202
+        return (self._relist(images, unpack), )
 
 
 class CSimpleImageListSave:
@@ -383,7 +411,6 @@ class CSimpleImageListLoad:
             return torch.from_numpy(arr).unsqueeze(0)
         except (OSError, ValueError):
             return None
-
 
     def _load(self, directory, include_subdirectories):  # noqa: ANN001, ANN202 - pure seam
         """Return a list of image tensors for the given directory.

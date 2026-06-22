@@ -11,11 +11,11 @@ Nodes are grouped by category:
 
 from csimpletools_nodes.image_nodes import (
     CSimpleImageListLoad,
+    CSimpleImageListPack,
     CSimpleImageListSave,
     CSimpleImageListSize,
-    CSimpleImageSave,
-    CSimpleImageListPack,
     CSimpleImageListUnpack,
+    CSimpleImageSave,
 )
 from csimpletools_nodes.workflow_nodes import (
     CSimpleAnyPassthrough,

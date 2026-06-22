@@ -281,7 +281,8 @@ class CSimpleImageListSave:
 
 # Image file extensions loaded by :class:`CSimpleImageListLoad`.
 # Kept lowercased and as a tuple for endswith() checks.
-LOADABLE_IMAGE_EXTENSIONS = (".png", ".jpg", ".jpeg", ".webp", ".bmp", ".gif")
+# LOADABLE_IMAGE_EXTENSIONS = (".png", ".jpg", ".jpeg", ".webp", ".bmp", ".gif")
+LOADABLE_IMAGE_EXTENSIONS = (".jpg", ".jpeg", ".png", ".webp")
 
 
 def _build_filename(prefix, index, suffix, extension="png", index_width=5):

@@ -67,6 +67,28 @@ class CSimpleImageListSize:
     def size(self, images):  # noqa: ANN001, ANN202
         return (self._list_size(images),)
 
+class CSimpleImageReList:
+    CATEGORY = "csimpletools/image"
+    RETURN_TYPES = (IMAGE,)
+    RETURN_NAMES = ("images",)
+    OUTPUT_IS_LIST = (True,)
+    FUNCTION = "relist"
+    INPUT_IS_LIST = True
+
+    @classmethod
+    def INPUT_TYPES(cls):
+        return {
+            "required": {
+                "images": (IMAGE,),
+            },
+        }
+
+    def _relist(self, images):  # noqa: ANN001, ANN202 - pure seam for testing
+        return images
+
+    def relist(self, images):  # noqa: ANN001, ANN202
+        return (self._relist(images),)
+
 
 class CSimpleImageListSave:
     """Save every image in an image list to a directory.

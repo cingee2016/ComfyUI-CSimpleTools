@@ -171,10 +171,10 @@ class CSimpleImageListSave:
             },
         }
 
-    @classmethod
-    def IS_CHANGED(cls, images, directory, filename_prefix, filename_suffix, clean_before_save):  # noqa: ANN001, ANN206
-        # always re-execute (re-save) regardless of cached outputs
-        return float("NaN")
+    # @classmethod
+    # def IS_CHANGED(cls, images, directory, filename_prefix, filename_suffix, clean_before_save):  # noqa: ANN001, ANN206
+    #     # always re-execute (re-save) regardless of cached outputs
+    #     return float("NaN")
 
     def _normalise_images(self, images):
         """Return a flat list of single-image tensors ``[1,H,W,C]``.
@@ -438,9 +438,15 @@ class CSimpleImageSave:
             },
         }
 
-    @classmethod
-    def IS_CHANGED(cls, image, directory, filename_prefix, filename_suffix):  # noqa: ANN001, ANN206
-        return float("NaN")
+    # @classmethod
+    # def IS_CHANGED(cls, image, directory, filename_prefix, filename_suffix):  # noqa: ANN001, ANN206
+    #     key = (
+    #         id(image),  # 图像唯一标识
+    #         directory,
+    #         filename_prefix,
+    #         filename_suffix,
+    #     )
+    #     return key
 
     def _tensor_to_pil(self, tensor):  # noqa: ANN001, ANN202 - pure seam
         """Convert a single ``[H,W,C]`` float tensor (range [0,1]) to a PIL image."""

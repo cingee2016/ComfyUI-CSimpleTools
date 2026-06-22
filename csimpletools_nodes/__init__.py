@@ -14,7 +14,7 @@ from csimpletools_nodes.image_nodes import (
     CSimpleImageListSave,
     CSimpleImageListSize,
     CSimpleImageSave,
-    CSimpleImageReList,
+    CSimpleImageListPackage,
 )
 from csimpletools_nodes.workflow_nodes import (
     CSimpleAnyPassthrough,
@@ -31,7 +31,7 @@ NODE_CLASS_MAPPINGS = {
     "CSimpleImageListSize": CSimpleImageListSize,
     "CSimpleImageListSave": CSimpleImageListSave,
     "CSimpleImageListLoad": CSimpleImageListLoad,
-    "CSimpleImageReList": CSimpleImageReList,
+    "CSimpleImageListPackage": CSimpleImageListPackage,
     "CSimpleImageSave": CSimpleImageSave,
     "CSimpleDirectoryImageCount": CSimpleDirectoryImageCount,
     "CSimpleDirectoryClean": CSimpleDirectoryClean,
@@ -47,7 +47,7 @@ NODE_DISPLAY_NAME_MAPPINGS = {
     "CSimpleImageListSize": "CSimple Image List Size",
     "CSimpleImageListSave": "CSimple Image List Save",
     "CSimpleImageListLoad": "CSimple Image List Load",
-    "CSimpleImageReList": "CSimple Image reList",
+    "CSimpleImageListPackage": "CSimple Image List Package",
     "CSimpleImageSave": "CSimple Image Save",
     "CSimpleDirectoryImageCount": "CSimple Directory Image Count",
     "CSimpleDirectoryClean": "CSimple Directory Clean",

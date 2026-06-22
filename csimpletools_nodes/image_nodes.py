@@ -97,7 +97,6 @@ class CSimpleImageListPack:
         return self.group_by_n(images, pack)
 
     def relist(self, images, pack):  # noqa: ANN001, ANN202
-        print(pack)
         lst = self._relist(images, pack)
         return (lst, len(lst))
 
@@ -425,8 +424,10 @@ class CSimpleImageListLoad:
         Unreadable/corrupt files are skipped (they don't abort the load). The
         list is empty for a missing/empty directory.
         """
-        print(start, batch)
-        paths = self._collect_paths(directory, include_subdirectories)
+        if batch <= 0:
+            batch = len(self._collect_paths(directory, include_subdirectories))
+        else:
+            paths = self._collect_paths(directory, include_subdirectories)[start:start + batch]
         tensors = []
         for path in paths:
             tensor = self._load_image(path)

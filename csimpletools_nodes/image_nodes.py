@@ -438,15 +438,15 @@ class CSimpleImageSave:
             },
         }
 
-    # @classmethod
-    # def IS_CHANGED(cls, image, directory, filename_prefix, filename_suffix):  # noqa: ANN001, ANN206
-    #     key = (
-    #         id(image),  # 图像唯一标识
-    #         directory,
-    #         filename_prefix,
-    #         filename_suffix,
-    #     )
-    #     return key
+    @classmethod
+    def IS_CHANGED(cls, image, directory, filename_prefix, filename_suffix):  # noqa: ANN001, ANN206
+        key = (
+            id(image),  # 图像唯一标识
+            directory,
+            filename_prefix,
+            filename_suffix,
+        )
+        return key
 
     def _tensor_to_pil(self, tensor):  # noqa: ANN001, ANN202 - pure seam
         """Convert a single ``[H,W,C]`` float tensor (range [0,1]) to a PIL image."""

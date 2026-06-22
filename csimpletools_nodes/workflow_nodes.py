@@ -554,7 +554,7 @@ class CSimpleTimestamp:
 
     CATEGORY = "csimpletools/workflow"
     RETURN_TYPES = ("FLOAT",)
-    RETURN_NAMES = ("timestamp",)
+    RETURN_NAMES = ("time",)
     FUNCTION = "get_timestamp"
 
     @classmethod

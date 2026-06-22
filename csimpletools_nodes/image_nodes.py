@@ -68,60 +68,6 @@ class CSimpleImageListSize:
         return (self._list_size(images),)
 
 
-class CSimpleImageListPackSize:
-    """Return the number of images in an image list.
-
-    In ComfyUI, wiring several image outputs into one ``IMAGE`` input produces
-    an *image list*. By default ComfyUI iterates over the list and calls the
-    node once per item — which would report ``1`` five times instead of ``5``.
-    Setting ``INPUT_IS_LIST = True`` makes ComfyUI pass the whole list into a
-    single ``size()`` call, so we can count all items: that count is the size.
-    """
-
-    CATEGORY = "csimpletools/image"
-    RETURN_TYPES = ("INT",)
-    RETURN_NAMES = ("size",)
-    FUNCTION = "size"
-    INPUT_IS_LIST = True
-
-    @classmethod
-    def INPUT_TYPES(cls):
-        return {
-            "required": {
-                "images": (IMAGE,),
-                "pack": ("INT", {"default": 5}),
-            },
-        }
-
-    def _list_size(self, images, pack):  # noqa: ANN001, ANN202 - pure seam for testing
-        """Return the number of items in an image list.
-
-        With ``INPUT_IS_LIST`` set, ``images`` arrives as a Python list/tuple
-        of image tensors (one per connected image); its ``len`` is the size.
-        We also tolerate a plain tensor (fall back to its batch dim ``B``) so
-        the node stays useful if ComfyUI ever hands a batched tensor directly,
-        and to ``0`` for missing/empty/non-tensor input so a workflow never
-        crashes on bad input.
-        """
-        # Case 1: a Python list/tuple of images (the INPUT_IS_LIST shape).
-        print(pack)
-        if isinstance(images, (list, tuple)):
-            if isinstance(pack, int):
-                return len(images) / pack + 1
-            else:
-                return len(images) / pack[0] + 1
-        # Case 2: a single batched tensor [B, H, W, C] — fall back to B.
-        try:
-            if isinstance(pack, int):
-                return int(images.shape[0]) / pack + 1
-            else:
-                return int(images.shape[0]) / pack[0] + 1
-        except (AttributeError, IndexError, TypeError):
-            return 0
-
-    def size(self, images, pack):  # noqa: ANN001, ANN202
-        return (self._list_size(images, pack),)
-
 class CSimpleImageListPack:
     CATEGORY = "csimpletools/image"
     RETURN_TYPES = (IMAGE, "INT")
@@ -151,6 +97,7 @@ class CSimpleImageListPack:
         return self.group_by_n(images, pack)
 
     def relist(self, images, pack):  # noqa: ANN001, ANN202
+        print(pack)
         lst = self._relist(images, pack)
         return (lst, len(lst))
 
@@ -394,6 +341,8 @@ class CSimpleImageListLoad:
             "required": {
                 "directory": ("STRING", {"default": "", "multiline": True}),
                 "include_subdirectories": ("BOOLEAN", {"default": False}),
+                "start": ("INT", {"default": 0}),
+                "batch": ("INT", {"default": 10}),
             },
         }
 
@@ -470,12 +419,13 @@ class CSimpleImageListLoad:
         except (OSError, ValueError):
             return None
 
-    def _load(self, directory, include_subdirectories):  # noqa: ANN001, ANN202 - pure seam
+    def _load(self, directory, include_subdirectories, start, batch):  # noqa: ANN001, ANN202 - pure seam
         """Return a list of image tensors for the given directory.
 
         Unreadable/corrupt files are skipped (they don't abort the load). The
         list is empty for a missing/empty directory.
         """
+        print(start, batch)
         paths = self._collect_paths(directory, include_subdirectories)
         tensors = []
         for path in paths:
@@ -484,10 +434,10 @@ class CSimpleImageListLoad:
                 tensors.append(tensor)
         return tensors
 
-    def load(self, directory, include_subdirectories):  # noqa: ANN001, ANN202
+    def load(self, directory, include_subdirectories, start, batch):  # noqa: ANN001, ANN202
         # Returning a 1-tuple whose single element is the list, combined with
         # OUTPUT_IS_LIST=(True,), makes ComfyUI unroll it into an image list.
-        return (self._load(directory, include_subdirectories),)
+        return (self._load(directory, include_subdirectories, start, batch),)
 
 
 class CSimpleImageSave:

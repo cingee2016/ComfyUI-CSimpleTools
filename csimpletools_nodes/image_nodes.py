@@ -351,7 +351,8 @@ class CSimpleImageListLoad:
             with PILImage.open(path) as img:
                 img = img.convert("RGB")
                 arr = np.array(img).astype(np.float32) / 255.0  # [H, W, C]
-            return torch.from_numpy(arr)
+            # 核心修复：使用 .unsqueeze(0) 增加 Batch 维度 -> [1, H, W, C]
+            return torch.from_numpy(arr).unsqueeze(0)
         except (OSError, ValueError):
             return None
 

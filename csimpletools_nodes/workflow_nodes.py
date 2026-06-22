@@ -46,7 +46,7 @@ class CSimpleDirectoryImageCount:
     def INPUT_TYPES(cls):
         return {
             "required": {
-                "directory": ("STRING", {"default": "", "multiline": False}),
+                "directory": ("STRING", {"default": "", "multiline": True}),
             },
         }
 

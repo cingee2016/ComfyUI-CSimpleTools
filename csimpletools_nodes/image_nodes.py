@@ -425,7 +425,7 @@ class CSimpleImageListLoad:
         list is empty for a missing/empty directory.
         """
         if batch <= 0:
-            batch = len(self._collect_paths(directory, include_subdirectories))
+            paths = self._collect_paths(directory, include_subdirectories)
         else:
             paths = self._collect_paths(directory, include_subdirectories)[start:start + batch]
         tensors = []

@@ -157,7 +157,7 @@ class CSimpleImageListSave:
     RETURN_NAMES = ("count",)
     FUNCTION = "save"
     INPUT_IS_LIST = True
-    OUTPUT_NODE = True
+    # OUTPUT_NODE = True
 
     @classmethod
     def INPUT_TYPES(cls):
@@ -425,7 +425,7 @@ class CSimpleImageSave:
     RETURN_TYPES = (IMAGE,)
     RETURN_NAMES = ("image",)
     FUNCTION = "save"
-    OUTPUT_NODE = True
+    # OUTPUT_NODE = True
 
     @classmethod
     def INPUT_TYPES(cls):
@@ -438,12 +438,12 @@ class CSimpleImageSave:
             },
         }
 
-    @classmethod
-    def IS_CHANGED(cls, image, directory, filename_prefix, filename_suffix):  # noqa: ANN001, ANN206
-        img_id = str(id(image))
-        cache_key = f"{img_id}|{directory}|{filename_prefix}|{filename_suffix}"
-        print(cache_key)
-        return cache_key
+    # @classmethod
+    # def IS_CHANGED(cls, image, directory, filename_prefix, filename_suffix):  # noqa: ANN001, ANN206
+    #     img_id = str(id(image))
+    #     cache_key = f"{img_id}|{directory}|{filename_prefix}|{filename_suffix}"
+    #     print(cache_key)
+    #     return cache_key
 
     def _tensor_to_pil(self, tensor):  # noqa: ANN001, ANN202 - pure seam
         """Convert a single ``[H,W,C]`` float tensor (range [0,1]) to a PIL image."""

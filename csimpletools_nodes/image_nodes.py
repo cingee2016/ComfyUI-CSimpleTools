@@ -121,7 +121,7 @@ class CSimpleImageListUnpack:
     def _relist(self, images, unpack):
         size = len(images)
         if unpack < size:  # noqa: ANN001, ANN202 - pure seam for testing
-            return images[unpack]  # noqa: ANN001, ANN202 - pure seam for testing
+            return images[unpack[0]]  # noqa: ANN001, ANN202 - pure seam for testing
         return []
 
     def relist(self, images, unpack):  # noqa: ANN001, ANN202

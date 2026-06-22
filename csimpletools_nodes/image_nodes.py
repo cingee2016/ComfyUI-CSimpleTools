@@ -355,6 +355,7 @@ class CSimpleImageListLoad:
         except (OSError, ValueError):
             return None
 
+
     def _load(self, directory, include_subdirectories):  # noqa: ANN001, ANN202 - pure seam
         """Return a list of image tensors for the given directory.
 

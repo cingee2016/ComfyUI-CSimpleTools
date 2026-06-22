@@ -8,10 +8,9 @@ yet implemented, so they can be exercised by the offline test suite without a
 running ComfyUI.
 """
 
-import torch
-import hashlib
 from __future__ import annotations
 
+import hashlib
 import logging
 import os
 import re
@@ -345,13 +344,7 @@ class CSimpleImagePassthroughOnce:
 
     @classmethod
     def IS_CHANGED(cls, image=None, after_1=None, after_2=None):  # noqa: ANN001, ANN206
-        if isinstance(image, torch.Tensor):
-            # 转字节流做md5指纹
-            img_bytes = image.detach().cpu().numpy().tobytes()
-            img_hash = hashlib.md5(img_bytes).hexdigest()
-        else:
-            img_hash = "empty"
-        return img_hash
+        return image
 
     def passthrough(self, image=None, after_1=None, after_2=None):  # noqa: ANN001
         # dependency* are intentionally ignored; they only exist to create

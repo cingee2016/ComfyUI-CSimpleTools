@@ -17,6 +17,7 @@ from csimpletools_nodes.image_nodes import (
     CSimpleImageListSize,
     CSimpleImageSave,
 )
+from csimpletools_nodes.utils import ImagePath
 
 
 class TestCSimpleImageListSize:
@@ -358,8 +359,8 @@ class TestCSimpleImageListLoad:
 
         Image.new("RGB", (2, 2), (10, 20, 30)).save(path)
 
-    def _load(self, directory, include_subdirectories=False):
-        (images,) = self.NODE().load(directory, include_subdirectories)
+    def _load(self, directory, include_subdirectories=False, start=0, batch=-1):
+        (images,) = self.NODE().load(directory, include_subdirectories, start, batch)
         return images  # a Python list of tensors (OUTPUT_IS_LIST unroll target)
 
     # -- enumeration: flat mode ---------------------------------------------
@@ -372,13 +373,13 @@ class TestCSimpleImageListLoad:
         # the *collection* of images returned matches the sorted filenames
         import os
 
-        paths = self.NODE()._collect_paths(str(tmp_path), False)
+        paths = ImagePath.collect_paths(str(tmp_path), False)
         assert [os.path.basename(p) for p in paths] == ["a.png", "b.png", "c.png"]
 
     def test_flat_case_insensitive_sort(self, tmp_path):
         for name in ["Banana.png", "apple.png", "Cherry.png"]:
             self._write_png(tmp_path / name)
-        paths = self.NODE()._collect_paths(str(tmp_path), False)
+        paths = ImagePath.collect_paths(str(tmp_path), False)
         import os
 
         assert [os.path.basename(p) for p in paths] == ["apple.png", "Banana.png", "Cherry.png"]
@@ -404,10 +405,9 @@ class TestCSimpleImageListLoad:
         Image.new("RGB", (2, 2)).save(tmp_path / "a.jpg")
         Image.new("RGB", (2, 2)).save(tmp_path / "b.jpeg")
         Image.new("RGB", (2, 2)).save(tmp_path / "c.webp")
-        Image.new("RGB", (2, 2)).save(tmp_path / "d.bmp")
-        Image.new("RGB", (2, 2)).save(tmp_path / "e.gif")
+        Image.new("RGB", (2, 2)).save(tmp_path / "d.png")
         images = self._load(str(tmp_path))
-        assert len(images) == 5
+        assert len(images) == 4
 
     # -- enumeration: recursive DFS mode ------------------------------------
     def test_dfs_emits_files_before_descending(self, tmp_path):
@@ -426,7 +426,7 @@ class TestCSimpleImageListLoad:
         self._write_png(sub_b / "b2.png")
         import os
 
-        paths = self.NODE()._collect_paths(str(tmp_path), True)
+        paths = ImagePath.collect_paths(str(tmp_path), True)
         basenames = [os.path.relpath(p, tmp_path) for p in paths]
         # root files first (alphabetical), then sub_a's files, then sub_b's files
         assert basenames == [
@@ -445,7 +445,7 @@ class TestCSimpleImageListLoad:
             self._write_png(d / "x.png")
         import os
 
-        paths = self.NODE()._collect_paths(str(tmp_path), True)
+        paths = ImagePath.collect_paths(str(tmp_path), True)
         parents = [os.path.basename(os.path.dirname(p)) for p in paths]
         assert parents == ["alpha", "mid", "zeta"]
 
@@ -467,7 +467,7 @@ class TestCSimpleImageListLoad:
             self._write_png(tmp_path / name)
         import os
 
-        paths = self.NODE()._collect_paths(str(tmp_path), True)
+        paths = ImagePath.collect_paths(str(tmp_path), True)
         assert [os.path.basename(p) for p in paths] == ["a.png", "m.png", "z.png"]
 
     # -- robustness ---------------------------------------------------------
@@ -481,7 +481,7 @@ class TestCSimpleImageListLoad:
         assert self._load("") == []
 
     def test_load_returns_tuple_wrapping_list(self, tmp_path):
-        result = self.NODE().load(str(tmp_path), False)
+        result = self.NODE().load(str(tmp_path), False, 0, -1)
         assert isinstance(result, tuple)
         assert len(result) == 1
         assert isinstance(result[0], list)

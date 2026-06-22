@@ -468,12 +468,12 @@ class TestCSimpleFormattedString:
 
     def test_input_types_structure(self):
         it = self.NODE.INPUT_TYPES()
-        # `format` is the single required widget (single-line STRING)...
+        # `format` is the single required widget (multi-line STRING)...
         fmt = it["required"]["format"]
         assert fmt[0] == "STRING"
-        # ...default is a date template, and the widget is single-line.
+        # ...default is a date template, and the widget is multi-line.
         assert fmt[1]["default"] == "{date:%Y-%m-%d}"
-        assert fmt[1].get("multiline") is False
+        assert fmt[1].get("multiline") is True
         # ...while `a` is an OPTIONAL wildcard slot so it can be left unwired
         # without breaking ComfyUI's graphToPrompt type resolution.
         assert it["optional"]["a"][0] == "*"
@@ -611,13 +611,13 @@ class TestCSimpleFormattedString:
 
     def test_date_bare_uses_default_format(self):
         node = self.NODE()
-        # bare {date} -> DEFAULT_DATE_FORMAT ("%Y-%m-%d %H:%M:%S")
-        assert node._format(0, "{date}", now=self.NOW) == "2026-06-21 14:30:45"
+        # bare {date} -> DEFAULT_DATE_FORMAT ("%Y-%m-%d")
+        assert node._format(0, "{date}", now=self.NOW) == "2026-06-21"
 
     def test_date_empty_spec_treated_as_bare(self):
         node = self.NODE()
         # {date:} (colon, empty spec) collapses to the bare default too
-        assert node._format(0, "{date:}", now=self.NOW) == "2026-06-21 14:30:45"
+        assert node._format(0, "{date:}", now=self.NOW) == "2026-06-21"
 
     def test_date_and_a_combined(self):
         node = self.NODE()

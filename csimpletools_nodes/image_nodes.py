@@ -85,13 +85,13 @@ class CSimpleImageReList:
     
     def group_by_n(self, lst, n):
         # 步长n截取，最后不足n个自成一组
-        return [lst[i:i+n] for i in range(0, len(lst), n)]
+        return (lst[i:i+n] for i in range(0, len(lst), n))
 
     def _relist(self, images):  # noqa: ANN001, ANN202 - pure seam for testing
         return self.group_by_n(images, 5)
 
     def relist(self, images):  # noqa: ANN001, ANN202
-        return (self._relist(images),)
+        return self._relist(images)
 
 
 class CSimpleImageListSave:

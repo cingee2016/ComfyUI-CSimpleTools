@@ -312,48 +312,6 @@ class CSimpleAnyPassthrough:
         return (value,)
 
 
-class CSimpleImagePassthroughOnce:
-    """Pass one value through unchanged; expose 5 extra pins for ordering only.
-
-    * ``image`` (image type) is returned verbatim, preserving its original type.
-    * ``dependency1``..``dependency5`` (any type) are NOT consumed — they exist
-      purely as wiring targets so you can force ComfyUI's execution order: any
-      upstream node connected to one of these pins is guaranteed to run before
-      this node (and therefore before whatever consumes ``value`` downstream).
-      They are optional, so you only connect the ones you need.
-
-    This is the classic "topology pin" pattern (cf. rgthree's Any Switch /
-    KJNodes passthroughs), useful for sequencing nodes that have no data
-    dependency between them (e.g. "save AFTER cleanup", "load AFTER a mkdir").
-    """
-
-    CATEGORY = "csimpletools/workflow"
-    RETURN_TYPES = (IMAGE,)
-    RETURN_NAMES = ("image",)
-    FUNCTION = "passthrough"
-
-    @classmethod
-    def INPUT_TYPES(cls):
-        return {
-            "optional": {
-                "image": (IMAGE, {}),
-                "after_1": (ANY, {}),
-                "after_2": (ANY, {}),
-            },
-        }
-
-    @classmethod
-    def IS_CHANGED(cls, image=None, after_1=None, after_2=None):  # noqa: ANN001, ANN206
-        return image
-
-    def passthrough(self, image=None, after_1=None, after_2=None):  # noqa: ANN001
-        # dependency* are intentionally ignored; they only exist to create
-        # edges in the execution graph. Returning value unchanged keeps the
-        # upstream type intact.
-        del after_1, after_2
-        return (image,)
-
-
 class CSimpleAnyReroute:
     """Pass a single value through unchanged, preserving its type.
 

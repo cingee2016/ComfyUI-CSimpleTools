@@ -80,6 +80,7 @@ class CSimpleImageListPack:
         return {
             "required": {
                 "images": (IMAGE,),
+                "pack": ("INT",{}),
             },
         }
     

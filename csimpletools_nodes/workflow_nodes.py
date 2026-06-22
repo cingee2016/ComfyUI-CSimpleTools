@@ -15,15 +15,12 @@ import re
 import time
 from datetime import datetime
 
+from csimpletools_nodes.utils import ImagePath
+
 # Wildcard type accepted by ComfyUI — matches anything. Used for the generic
 # routing / pass-through nodes below.
 ANY = "*"
 IMAGE = "IMAGE"
-
-# Image file extensions counted by :class:`CSimpleDirectoryImageCount`.
-# Kept lowercased and as a set for O(1) suffix lookups.
-IMAGE_EXTENSIONS = {".jpg", ".jpeg", ".png", ".webp"}
-
 
 
 class CSimpleDirectoryImageCount:
@@ -61,11 +58,8 @@ class CSimpleDirectoryImageCount:
         """
         if not directory or not os.path.isdir(directory):
             return 0
-        count = 0
-        for entry in os.scandir(directory):
-            if entry.is_file() and os.path.splitext(entry.name)[1].lower() in IMAGE_EXTENSIONS:
-                count += 1
-        return count
+        paths = ImagePath.collect_paths(directory, include_subdirectories=False)
+        return len(paths)
 
     def count(self, directory):  # noqa: ANN001, ANN202
         return (directory, self._count_images(directory))

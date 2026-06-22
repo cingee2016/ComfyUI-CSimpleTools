@@ -539,5 +539,5 @@ class CSimpleFormattedStringAB:
                 return template
         return expanded
 
-    def format_string(self, format, a=None):  # noqa: ANN001, A002 - ComfyUI widget name
-        return (self._format(a, format),)
+    def format_string(self, format, a=None, b=None):  # noqa: ANN001, A002 - ComfyUI widget name
+        return (self._format(a, b, format),)

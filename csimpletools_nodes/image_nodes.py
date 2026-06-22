@@ -105,11 +105,16 @@ class CSimpleImageListPackSize:
         """
         # Case 1: a Python list/tuple of images (the INPUT_IS_LIST shape).
         if isinstance(images, (list, tuple)):
-            print(pack)
-            return len(images) / pack[0] + 1
+            if isinstance(pack, int):
+                return len(images) / pack + 1
+            else:
+                return len(images) / pack[0] + 1
         # Case 2: a single batched tensor [B, H, W, C] — fall back to B.
         try:
-            return int(images.shape[0]) / pack[0] + 1
+            if isinstance(pack, int):
+                return int(images.shape[0]) / pack + 1
+            else:
+                return int(images.shape[0]) / pack[0] + 1
         except (AttributeError, IndexError, TypeError):
             return 0
 

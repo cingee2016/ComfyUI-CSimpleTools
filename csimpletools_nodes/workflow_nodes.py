@@ -558,18 +558,20 @@ class CSimpleTimestamp:
     FUNCTION = "get_timestamp"
 
     @classmethod
+    def INPUT_TYPES(cls):
+        return {
+            "required": {},
+            "optional": {
+                "a": ("FLOAT", {"default": 0.0}),
+            },
+        }
+
+    @classmethod
     def IS_CHANGED(cls):  # noqa: ANN001, ANN206
         # Always return a new value so the node always re-executes.
         return float("NaN")
 
-    @classmethod
-    def INPUT_TYPES(cls):
-        return {
-            "required": {},
-            "optional": {},
-        }
-
-    def get_timestamp(self):  # noqa: ANN001
-        return (time.time(),)
+    def get_timestamp(self, a=0.0):  # noqa: ANN001
+        return (time.time() - a,)
 
 

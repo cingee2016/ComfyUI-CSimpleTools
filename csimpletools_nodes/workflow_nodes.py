@@ -330,7 +330,7 @@ class CSimpleFormattedString:
     FUNCTION = "format_string"
 
     # strftime format used when a {date} placeholder carries no spec.
-    DEFAULT_DATE_FORMAT = "%Y-%m-%d %H:%M:%S"
+    DEFAULT_DATE_FORMAT = "%Y-%m-%d"
 
     # Matches {date} and {date:...} placeholders. Field name is fixed to "date";
     # the spec (everything after the first colon) is captured without the colon.
@@ -455,7 +455,7 @@ class CSimpleFormattedStringAB:
     FUNCTION = "format_string"
 
     # strftime format used when a {date} placeholder carries no spec.
-    DEFAULT_DATE_FORMAT = "%Y-%m-%d %H:%M:%S"
+    DEFAULT_DATE_FORMAT = "%Y-%m-%d"
 
     # Matches {date} and {date:...} placeholders. Field name is fixed to "date";
     # the spec (everything after the first colon) is captured without the colon.

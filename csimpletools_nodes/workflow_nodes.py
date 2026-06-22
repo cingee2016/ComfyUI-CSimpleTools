@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import os
 import re
+import time
 from datetime import datetime
 
 # Wildcard type accepted by ComfyUI — matches anything. Used for the generic
@@ -541,3 +542,34 @@ class CSimpleFormattedStringAB:
 
     def format_string(self, format, a=None, b=None):  # noqa: ANN001, A002 - ComfyUI widget name
         return (self._format(a, b, format),)
+
+
+class CSimpleTimestamp:
+    """Output the current Unix timestamp as a float.
+
+    Returns the seconds since the Unix epoch (1970-01-01 00:00:00 UTC) as a
+    floating-point number. The value is resolved at execution time, so the
+    node always re-executes and never caches the same output across runs.
+    """
+
+    CATEGORY = "csimpletools/workflow"
+    RETURN_TYPES = ("FLOAT",)
+    RETURN_NAMES = ("timestamp",)
+    FUNCTION = "get_timestamp"
+
+    @classmethod
+    def IS_CHANGED(cls):  # noqa: ANN001, ANN206
+        # Always return a new value so the node always re-executes.
+        return float("NaN")
+
+    @classmethod
+    def INPUT_TYPES(cls):
+        return {
+            "required": {},
+            "optional": {},
+        }
+
+    def get_timestamp(self):  # noqa: ANN001
+        return (time.time(),)
+
+

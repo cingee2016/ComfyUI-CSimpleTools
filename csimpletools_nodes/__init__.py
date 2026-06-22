@@ -23,6 +23,7 @@ from csimpletools_nodes.workflow_nodes import (
     CSimpleFirstExistingDirectory,
     CSimpleFormattedString,
     CSimpleFormattedStringAB,
+    CSimpleTimestamp,
 )
 
 NODE_CLASS_MAPPINGS = {
@@ -37,6 +38,7 @@ NODE_CLASS_MAPPINGS = {
     "CSimpleAnyReroute": CSimpleAnyReroute,
     "CSimpleFormattedString": CSimpleFormattedString,
     "CSimpleFormattedStringAB": CSimpleFormattedStringAB,
+    "CSimpleTimestamp": CSimpleTimestamp,
 }
 
 NODE_DISPLAY_NAME_MAPPINGS = {
@@ -51,6 +53,7 @@ NODE_DISPLAY_NAME_MAPPINGS = {
     "CSimpleAnyReroute": "CSimple Any Reroute",
     "CSimpleFormattedString": "CSimple Formatted String",
     "CSimpleFormattedStringAB": "CSimple Formatted String (a-b)",
+    "CSimpleTimestamp": "CSimple Timestamp",
 }
 
 __all__ = ["NODE_CLASS_MAPPINGS", "NODE_DISPLAY_NAME_MAPPINGS"]

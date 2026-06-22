@@ -384,17 +384,18 @@ class CSimpleImageSave:
     * ``directory``       — target directory (created if missing).
     * ``filename_prefix`` — file-name prefix (default ``"image"``).
     * ``filename_suffix`` — file-name suffix (default ``""``).
+    * ``overwrite``       — when ``False`` (default), the index starts at 1 and
+      increments until a name is found that does NOT already exist, so existing
+      files are never overwritten. When ``True``, the index starts at 1 and
+      existing files are overwritten directly.
 
     Files are written as ``{prefix}_{index:05d}_{suffix}.png``; when ``suffix``
     is empty the trailing ``_`` is dropped, giving ``{prefix}_{index:05d}.png``.
-    The index starts at 1 and is incremented until a name is found that does NOT
-    already exist in the directory — so existing files are never overwritten.
     Each frame in a batch gets its own unique index. The image is returned
     unchanged (passthrough) so the node can sit inline in a pipeline.
 
     Side-effect node: ``OUTPUT_NODE = True`` (always in the graph) and
-    ``IS_CHANGED`` returns ``NaN`` (re-saves every run; existing files are
-    preserved by the conflict-incrementing index).
+    ``IS_CHANGED`` returns ``NaN`` (re-saves every run).
     """
 
     CATEGORY = "csimpletools/image"

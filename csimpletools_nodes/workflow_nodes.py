@@ -89,7 +89,7 @@ class CSimpleDirectoryImageGroup:
     def INPUT_TYPES(cls):
         return {
             "required": {
-                "directory": ("STRING", {"default": "", "multiline": False}),
+                "directory": ("STRING", {"default": "", "multiline": True}),
                 "group_size": ("INT", {"default": 20}),
             },
         }
@@ -112,7 +112,7 @@ class CSimpleDirectoryImageGroup:
         node never crashes a running workflow on a bad path.
         """
         count = self._count_images(directory)
-        groups = count / group_size + 1
+        groups = int(count / group_size) + 1
         return (directory, count, groups, group_size)
 
 

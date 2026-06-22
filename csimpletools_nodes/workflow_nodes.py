@@ -18,56 +18,12 @@ from datetime import datetime
 # Wildcard type accepted by ComfyUI — matches anything. Used for the generic
 # routing / pass-through nodes below.
 ANY = "*"
-
+IMAGE = "IMAGE"
 
 # Image file extensions counted by :class:`CSimpleDirectoryImageCount`.
 # Kept lowercased and as a set for O(1) suffix lookups.
 IMAGE_EXTENSIONS = {".jpg", ".jpeg", ".png", ".webp"}
 
-
-class CSimpleDirectoryImageTask:
-    """Info image files in a directory.
-
-    Scans ``directory`` (non-recursively) and returns how many files match the
-    accepted image extensions ``['.jpg', '.jpeg', '.png', '.webp']`` (case
-    insensitive). Returns ``0`` for an empty directory or a path that is not a
-    directory; this keeps workflows robust to missing/placeholder paths.
-
-    Outputs:
-    * ``directory`` — the input directory path, echoed back so downstream
-      nodes can consume it.
-    * ``count``    — number of matching image files.
-    """
-
-    CATEGORY = "csimpletools/workflow"
-    RETURN_TYPES = ("STRING", "INT")
-    RETURN_NAMES = ("directory", "count")
-    FUNCTION = "count"
-
-    @classmethod
-    def INPUT_TYPES(cls):
-        return {
-            "required": {
-                "directory": ("STRING", {"default": "", "multiline": False}),
-            },
-        }
-
-    def _count_images(self, directory):  # noqa: ANN001, ANN202 - pure seam for testing
-        """Return the number of image files directly inside ``directory``.
-
-        Returns ``0`` if the path does not exist or is not a directory so the
-        node never crashes a running workflow on a bad path.
-        """
-        if not directory or not os.path.isdir(directory):
-            return 0
-        count = 0
-        for entry in os.scandir(directory):
-            if entry.is_file() and os.path.splitext(entry.name)[1].lower() in IMAGE_EXTENSIONS:
-                count += 1
-        return count
-
-    def count(self, directory):  # noqa: ANN001, ANN202
-        return (directory, self._count_images(directory))
 
 
 class CSimpleDirectoryImageCount:
@@ -410,6 +366,7 @@ class CSimpleFormattedString:
         placeholder verbatim — the rest of the template is still expanded, so
         one bad directive does not break the whole string. Never raises.
         """
+
         def repl(match):
             spec = match.group(1)
             # A bare {date} or {date:} (empty spec) both fall back to the
@@ -451,6 +408,7 @@ class CSimpleFormattedString:
 
     def format_string(self, format, a=None):  # noqa: ANN001, A002 - ComfyUI widget name
         return (self._format(a, format),)
+
 
 class CSimpleFormattedStringAB:
     """Format an optional value ``a`` and/or the current date/time into a string.
@@ -536,6 +494,7 @@ class CSimpleFormattedStringAB:
         placeholder verbatim — the rest of the template is still expanded, so
         one bad directive does not break the whole string. Never raises.
         """
+
         def repl(match):
             spec = match.group(1)
             # A bare {date} or {date:} (empty spec) both fall back to the
@@ -618,5 +577,3 @@ class CSimpleTimestamp:
 
     def get_timestamp(self, from_time=0.0):  # noqa: ANN001
         return (time.time() - from_time,)
-
-

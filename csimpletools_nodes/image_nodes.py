@@ -14,6 +14,8 @@ from __future__ import annotations
 
 import os
 
+from csimpletools_nodes.utils import ImagePath
+
 # ComfyUI image tensors are torch tensors of shape ``[B, H, W, C]`` with values
 # in ``[0, 1]``. We accept them by name and stay stringly-typed here so this
 # module imports cleanly without a real ComfyUI runtime — essential for the
@@ -352,51 +354,6 @@ class CSimpleImageListLoad:
         # is unchanged — force a fresh scan every run.
         return float("NaN")
 
-    def _is_image(self, name):  # noqa: ANN001, ANN202 - pure seam
-        """True iff ``name`` has a loadable image extension (case-insensitive)."""
-        return name.lower().endswith(LOADABLE_IMAGE_EXTENSIONS)
-
-    def _list_files_flat(self, directory):  # noqa: ANN001, ANN202 - pure seam
-        """Return image paths directly inside ``directory``, alphabetical order."""
-        if not directory or not os.path.isdir(directory):
-            return []
-        names = [e.name for e in os.scandir(directory) if e.is_file() and self._is_image(e.name)]
-        names.sort(key=str.lower)
-        return [os.path.join(directory, n) for n in names]
-
-    def _list_files_dfs(self, directory):  # noqa: ANN001, ANN202 - pure seam
-        """Return image paths under ``directory`` in depth-first pre-order.
-
-        Within each directory, files are emitted alphabetically (by name,
-        case-insensitive) BEFORE descending into subdirectories — and the
-        subdirectories themselves are visited alphabetically. This gives a
-        stable, intuitive DFS order.
-        """
-        if not directory or not os.path.isdir(directory):
-            return []
-        results = []
-
-        def visit(path):
-            entries = list(os.scandir(path))
-            files = sorted(
-                (e for e in entries if e.is_file() and self._is_image(e.name)),
-                key=lambda e: e.name.lower(),
-            )
-            subdirs = sorted((e for e in entries if e.is_dir()), key=lambda e: e.name.lower())
-            # emit this directory's files first, then recurse into each subdir in order
-            for f in files:
-                results.append(f.path)
-            for d in subdirs:
-                visit(d.path)
-
-        visit(directory)
-        return results
-
-    def _collect_paths(self, directory, include_subdirectories):  # noqa: ANN001, ANN202
-        if include_subdirectories:
-            return self._list_files_dfs(directory)
-        return self._list_files_flat(directory)
-
     def _load_image(self, path):  # noqa: ANN001, ANN202 - pure seam
         """Decode an image file into a ComfyUI-style ``[H,W,C]`` float tensor.
 
@@ -426,9 +383,9 @@ class CSimpleImageListLoad:
         list is empty for a missing/empty directory.
         """
         if batch <= 0:
-            paths = self._collect_paths(directory, include_subdirectories)
+            paths = ImagePath.collect_paths(directory, include_subdirectories)
         else:
-            paths = self._collect_paths(directory, include_subdirectories)[start:start + batch]
+            paths = ImagePath.collect_paths(directory, include_subdirectories)[start : start + batch]
         tensors = []
         for path in paths:
             tensor = self._load_image(path)

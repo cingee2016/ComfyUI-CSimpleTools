@@ -69,8 +69,8 @@ class CSimpleImageListSize:
 
 class CSimpleImageReList:
     CATEGORY = "csimpletools/image"
-    RETURN_TYPES = (IMAGE,)
-    RETURN_NAMES = ("images",)
+    RETURN_TYPES = (IMAGE, "INT")
+    RETURN_NAMES = ("images", "count")
     OUTPUT_IS_LIST = (True,)
     FUNCTION = "relist"
     INPUT_IS_LIST = True
@@ -91,7 +91,8 @@ class CSimpleImageReList:
         return self.group_by_n(images, 5)
 
     def relist(self, images):  # noqa: ANN001, ANN202
-        return (self._relist(images), )
+        lst = self._relist(images)
+        return (lst, len(lst))
 
 
 class CSimpleImageListSave:

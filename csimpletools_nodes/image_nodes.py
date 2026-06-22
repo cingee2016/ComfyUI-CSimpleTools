@@ -72,6 +72,7 @@ class CSimpleImageListPack:
     CATEGORY = "csimpletools/image"
     RETURN_TYPES = (IMAGE, "INT")
     RETURN_NAMES = ("images", "count")
+    OUTPUT_IS_LIST = (True,)
     FUNCTION = "relist"
     INPUT_IS_LIST = True
 
@@ -86,7 +87,11 @@ class CSimpleImageListPack:
 
     def group_by_n(self, lst, n):
         # 步长n截取，最后不足n个自成一组
-        return [lst[i : i + n] for i in range(0, len(lst), n)]
+        if isinstance(n, int):
+            return [lst[i : i + n] for i in range(0, len(lst), n)]
+        if isinstance(n, list):
+            return [lst[i : i + n[0]] for i in range(0, len(lst), n[0])]
+        return [lst[i : i + 5] for i in range(0, len(lst), 5)]
 
     def _relist(self, images, pack):  # noqa: ANN001, ANN202 - pure seam for testing
         return self.group_by_n(images, pack)
@@ -120,7 +125,7 @@ class CSimpleImageListUnpack:
         return []
 
     def relist(self, images, unpack):  # noqa: ANN001, ANN202
-        return (self._relist(images, unpack), )
+        return (self._relist(images, unpack),)
 
 
 class CSimpleImageListSave:

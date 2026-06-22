@@ -442,6 +442,7 @@ class CSimpleImageSave:
     def IS_CHANGED(cls, image, directory, filename_prefix, filename_suffix):  # noqa: ANN001, ANN206
         img_id = str(id(image))
         cache_key = f"{img_id}|{directory}|{filename_prefix}|{filename_suffix}"
+        print(cache_key)
         return cache_key
 
     def _tensor_to_pil(self, tensor):  # noqa: ANN001, ANN202 - pure seam

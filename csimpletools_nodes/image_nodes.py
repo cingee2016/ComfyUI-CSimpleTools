@@ -72,7 +72,6 @@ class CSimpleImageListPack:
     CATEGORY = "csimpletools/image"
     RETURN_TYPES = (IMAGE, "INT")
     RETURN_NAMES = ("images", "count")
-    OUTPUT_IS_LIST = (False,)
     FUNCTION = "relist"
     INPUT_IS_LIST = True
 

@@ -8,6 +8,7 @@ yet implemented, so they can be exercised by the offline test suite without a
 running ComfyUI.
 """
 
+import math
 from __future__ import annotations
 
 import hashlib
@@ -116,7 +117,7 @@ class CSimpleDirectoryImageGroup:
         node never crashes a running workflow on a bad path.
         """
         count = self._count_images(directory)
-        groups = int(count / group_size) + 1
+        groups = math.ceil(count / group_size)
         return (directory, count, groups, group_size)
 
 

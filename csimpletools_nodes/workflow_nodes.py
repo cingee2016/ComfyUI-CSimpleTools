@@ -8,11 +8,10 @@ yet implemented, so they can be exercised by the offline test suite without a
 running ComfyUI.
 """
 
-import math
 from __future__ import annotations
 
-import hashlib
 import logging
+import math
 import os
 import re
 import time
@@ -158,6 +157,7 @@ class CSimpleLoopStep:
         from_index = step * step_size
         to_index = from_index + step_size - 1
         return (directory, from_index, to_index, step, step_size)
+
 
 class CSimpleDirectoryClean:
     """Clear the files in a directory.

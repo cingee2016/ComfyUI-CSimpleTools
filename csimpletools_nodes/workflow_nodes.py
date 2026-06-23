@@ -219,6 +219,7 @@ class CSimpleDirectoryClean:
                 except OSError:
                     # skip files that can't be removed (permissions, etc.)
                     pass
+        logger.info(f"Removed {removed} files from {directory}")
         return removed
 
     def clean(self, directory):  # noqa: ANN001, ANN202
@@ -292,7 +293,9 @@ class CSimpleFirstExistingDirectory:
         Non-string entries (lists, ``None``) are skipped rather than raising.
         """
         for directory in directories:
-            if self._is_usable_directory(directory):
+            usable = self._is_usable_directory(directory)
+            logger.info(f"Directory {directory} is usable: {usable}")
+            if usable:
                 return directory
         return ""
 

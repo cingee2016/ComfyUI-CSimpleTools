@@ -12,10 +12,12 @@ unit-tested in isolation.
 
 from __future__ import annotations
 
+import logging
 import os
 
 from csimpletools_nodes.utils import ImagePath
 
+logger = logging.getLogger("comfy.csimpletools")
 # ComfyUI image tensors are torch tensors of shape ``[B, H, W, C]`` with values
 # in ``[0, 1]``. We accept them by name and stay stringly-typed here so this
 # module imports cleanly without a real ComfyUI runtime — essential for the
@@ -275,6 +277,7 @@ class CSimpleImageListSave:
             filename = _build_filename(filename_prefix, idx, filename_suffix, index_width=4)
             pil.save(os.path.join(directory, filename))
             saved += 1
+        logger.info(f"Saved {saved} images to {directory}")
         return saved
 
     def save(self, images, directory, filename_prefix, filename_suffix, clean_before_save):  # noqa: ANN001, ANN202
@@ -389,6 +392,7 @@ class CSimpleImageListLoad:
         tensors = []
         for path in paths:
             tensor = self._load_image(path)
+            logger.info(f"Loaded image {path} as {tensor.shape}")
             if tensor is not None:
                 tensors.append(tensor)
         return tensors
@@ -507,6 +511,7 @@ class CSimpleImageSave:
                 path, _index = self._next_unique_path(directory, filename_prefix, filename_suffix)
                 try:
                     pil.save(path)
+                    logger.info(f"Saved image to {path}")
                 except OSError:
                     # if a single save fails, keep going so other frames can still save
                     pass

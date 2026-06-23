@@ -653,8 +653,11 @@ class CSimpleTimestamp:
     """
 
     CATEGORY = "csimpletools/workflow"
-    RETURN_TYPES = ("FLOAT",)
-    RETURN_NAMES = ("time",)
+    RETURN_TYPES = (
+        "FLOAT",
+        "FLOAT",
+    )
+    RETURN_NAMES = ("time", "avg_time")
     FUNCTION = "get_timestamp"
 
     @classmethod
@@ -663,13 +666,18 @@ class CSimpleTimestamp:
             "required": {},
             "optional": {
                 "from_time": ("FLOAT", {"default": 0.0}),
+                "times": ("INT", {"default": 0}),
             },
         }
 
     @classmethod
-    def IS_CHANGED(cls):  # noqa: ANN001, ANN206
+    def IS_CHANGED(cls, from_time=0.0):  # noqa: ANN001, ANN206
         # Always return a new value so the node always re-executes.
         return float("NaN")
 
-    def get_timestamp(self, from_time=0.0):  # noqa: ANN001
-        return (time.time() - from_time,)
+    def get_timestamp(self, from_time=0.0, times=0):  # noqa: ANN001
+        t1 = time.time() - from_time
+        t2 = t1 / (times + 1)
+        if from_time > 0.0:
+            logger.info(f"总耗时: {t1}, 平均耗时: {t2}")
+        return (t1, t2)

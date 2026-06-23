@@ -349,7 +349,7 @@ class CSimpleImageListLoad:
         }
 
     @classmethod
-    def IS_CHANGED(cls, directory, include_subdirectories):  # noqa: ANN001, ANN206
+    def IS_CHANGED(cls, directory, include_subdirectories, start, batch):  # noqa: ANN001, ANN206
         # the directory contents may change between runs even if the path string
         # is unchanged — force a fresh scan every run.
         return float("NaN")

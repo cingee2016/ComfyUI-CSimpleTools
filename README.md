@@ -19,6 +19,7 @@ A collection of [ComfyUI](https://github.com/comfyanonymous/ComfyUI) custom node
 |------|-------------|
 | **CSimple Batch Process** | Pass-through helper for batching operations. |
 | **CSimple Condition Route** | Route one of two inputs through based on a boolean condition (implemented). |
+| **CSimple Show Text List** | Merge one or more text inputs into a single multi-line string and display it. |
 
 ## Installation
 

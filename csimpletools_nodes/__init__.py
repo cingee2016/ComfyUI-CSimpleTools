@@ -27,6 +27,7 @@ from csimpletools_nodes.workflow_nodes import (
     CSimpleFormattedString,
     CSimpleFormattedStringAB,
     CSimpleLoopStep,
+    CSimpleShowTextList,
     CSimpleTimestamp,
 )
 
@@ -47,6 +48,7 @@ NODE_CLASS_MAPPINGS = {
     "CSimpleLoopStep": CSimpleLoopStep,
     "CSimpleTimestamp": CSimpleTimestamp,
     "CSimpleDirectoryImageGroup": CSimpleDirectoryImageGroup,
+    "CSimpleShowTextList": CSimpleShowTextList,
 }
 
 NODE_DISPLAY_NAME_MAPPINGS = {
@@ -66,6 +68,7 @@ NODE_DISPLAY_NAME_MAPPINGS = {
     "CSimpleFormattedStringAB": "CSimple Formatted String (ab)",
     "CSimpleTimestamp": "CSimple Timestamp",
     "CSimpleLoopStep": "CSimple Loop Step",
+    "CSimpleShowTextList": "CSimple Show Text List",
 }
 
 __all__ = ["NODE_CLASS_MAPPINGS", "NODE_DISPLAY_NAME_MAPPINGS"]

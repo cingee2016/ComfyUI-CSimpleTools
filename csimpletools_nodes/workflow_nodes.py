@@ -685,3 +685,67 @@ class CSimpleTimestamp:
         if from_time > 0.0:
             logger.info(f"总耗时: {t1}, 平均耗时: {t2}")
         return (t1, t2)
+
+
+class CSimpleShowTextList:
+    """Display every incoming text as one multi-line block.
+
+    Accepts a single text or a text *list* (several STRING outputs wired into the
+    same ``text`` input — ComfyUI bundles them into one call thanks to
+    ``INPUT_IS_LIST``). All items are joined with newlines; the merged multi-line
+    string is shown in the frontend results panel and emitted verbatim on the
+    ``text`` output port for downstream nodes to consume.
+
+    Like ComfyUI's own display nodes it is an ``OUTPUT_NODE`` (so it always stays
+    in the execution graph even when its output isn't consumed) and returns the
+    text under the ``ui`` field for rendering.
+    """
+
+    CATEGORY = "csimpletools/workflow"
+    RETURN_TYPES = ("STRING",)
+    RETURN_NAMES = ("text",)
+    FUNCTION = "show"
+    OUTPUT_NODE = True
+    # Receive every wired STRING in a single call as a list rather than being
+    # invoked once per item — so we can merge the whole list into one string.
+    INPUT_IS_LIST = True
+
+    @classmethod
+    def INPUT_TYPES(cls):
+        return {
+            "required": {
+                "text": ("STRING", {"forceInput": True}),
+            },
+        }
+
+    def _normalize(self, text):  # noqa: ANN001, ANN202 - pure seam for testing
+        """Return a flat list of strings from the raw ``text`` input.
+
+        With ``INPUT_IS_LIST`` set, ``text`` arrives as a Python list (one entry
+        per connected STRING output); a lone ``None``/missing entry is dropped,
+        and any non-string item is coerced via ``str()`` so the node never
+        crashes on unexpected upstream types. A bare scalar (defensive — in case
+        ComfyUI ever hands a single value) is wrapped into a 1-element list.
+        """
+        if text is None:
+            return []
+        if isinstance(text, (list, tuple)):
+            items = []
+            for item in text:
+                if item is None:
+                    continue
+                items.append(item if isinstance(item, str) else str(item))
+            return items
+        return [text if isinstance(text, str) else str(text)]
+
+    def _merge(self, text):  # noqa: ANN001, ANN202 - pure seam for testing
+        """Join all text items with newlines into a single multi-line string."""
+        return "\n".join(self._normalize(text))
+
+    def show(self, text):  # noqa: ANN001, ANN202
+        merged = self._merge(text)
+        # ``ui.text`` is the conventional key the ComfyUI frontend renders as a
+        # text block; we split back into lines for per-line display. ``result``
+        # carries the merged string onto the output port.
+        lines = merged.split("\n") if merged else []
+        return {"ui": {"text": lines}, "result": (merged,)}

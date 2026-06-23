@@ -20,6 +20,7 @@ from csimpletools_nodes.workflow_nodes import (
     CSimpleDirectoryImageCount,
     CSimpleFirstExistingDirectory,
     CSimpleFormattedString,
+    CSimpleShowTextList,
 )
 
 
@@ -671,3 +672,118 @@ class TestCSimpleFormattedString:
         node = self.NODE()
         result = node._format(7, "{date:%Y-%m-%d} {a}", now=FailingClock())
         assert result == "{date:%Y-%m-%d} {a}"
+
+
+class TestCSimpleShowTextList:
+    NODE = CSimpleShowTextList
+
+    # -- contract -----------------------------------------------------------
+    def test_category(self):
+        assert self.NODE.CATEGORY == "csimpletools/workflow"
+
+    def test_return_types(self):
+        assert self.NODE.RETURN_TYPES == ("STRING",)
+
+    def test_return_names(self):
+        assert self.NODE.RETURN_NAMES == ("text",)
+
+    def test_function_name(self):
+        assert self.NODE.FUNCTION == "show"
+
+    def test_is_output_node(self):
+        # ComfyUI only keeps side-effect leaf nodes whose OUTPUT_NODE is True;
+        # this node displays text (a leaf) so it MUST be one or it gets pruned
+        # from the execution graph when nothing consumes its output.
+        assert self.NODE.OUTPUT_NODE is True
+
+    def test_input_is_list_true(self):
+        # Critical: without this ComfyUI iterates per-item and calls show() once
+        # per wired STRING, so we'd never see the whole list at once. With it,
+        # every wired STRING arrives as a single Python list in one call.
+        assert self.NODE.INPUT_IS_LIST is True
+
+    def test_input_types_structure(self):
+        required = self.NODE.INPUT_TYPES()["required"]
+        assert "text" in required
+        assert required["text"][0] == "STRING"
+        # forceInput: the slot is wiring-only, no editable text widget on it.
+        assert required["text"][1].get("forceInput") is True
+
+    # -- behaviour: merging -------------------------------------------------
+    def test_merge_single_text(self):
+        node = self.NODE()
+        assert node._merge(["hello"]) == "hello"
+
+    def test_merge_multiple_texts_with_newlines(self):
+        node = self.NODE()
+        result = node._merge(["line1", "line2", "line3"])
+        assert result == "line1\nline2\nline3"
+
+    def test_merge_preserves_text_that_already_contains_newlines(self):
+        # an item may itself be multi-line; newlines inside items are preserved
+        node = self.NODE()
+        result = node._merge(["a\nb", "c"])
+        assert result == "a\nb\nc"
+
+    def test_merge_empty_list(self):
+        node = self.NODE()
+        assert node._merge([]) == ""
+
+    def test_merge_all_empty_strings(self):
+        node = self.NODE()
+        # three empty strings joined by newlines -> two newlines, three lines
+        result = node._merge(["", "", ""])
+        assert result == "\n\n"
+
+    def test_merge_drops_none_entries(self):
+        node = self.NODE()
+        result = node._merge(["a", None, "b"])
+        assert result == "a\nb"
+
+    def test_merge_coerces_non_string_items(self):
+        # wired non-STRING types (e.g. an INT that slipped through) must not crash
+        node = self.NODE()
+        result = node._merge(["count", 42, 3.14])
+        assert result == "count\n42\n3.14"
+
+    def test_merge_scalar_input_is_wrapped(self):
+        # defensive: if ComfyUI ever hands a bare scalar instead of a list
+        node = self.NODE()
+        assert node._merge("just a string") == "just a string"
+        assert node._merge(7) == "7"
+
+    def test_merge_none_input(self):
+        node = self.NODE()
+        assert node._merge(None) == ""
+
+    # -- behaviour: show() return shape -------------------------------------
+    def test_show_returns_result_and_ui(self):
+        out = self.NODE().show(["a", "b"])
+        # ui.text holds the per-line list the frontend renders as a text block
+        assert out["ui"]["text"] == ["a", "b"]
+        # result carries the merged string onto the output port
+        assert out["result"] == ("a\nb",)
+
+    def test_show_result_is_a_tuple_matching_return_types(self):
+        out = self.NODE().show(["x"])
+        result = out["result"]
+        assert isinstance(result, tuple)
+        assert len(result) == 1  # matches RETURN_TYPES = ("STRING",)
+
+    def test_show_empty_input(self):
+        out = self.NODE().show([])
+        assert out["result"] == ("",)
+        assert out["ui"]["text"] == []
+
+    def test_show_preserves_multiline_items_in_ui(self):
+        # a multi-line item shows up as multiple lines in ui.text
+        out = self.NODE().show(["a\nb", "c"])
+        assert out["ui"]["text"] == ["a", "b", "c"]
+        assert out["result"] == ("a\nb\nc",)
+
+    def test_show_never_raises(self):
+        node = self.NODE()
+        for text in [None, [None], ["a", None, 1, {"k": "v"}], "scalar", 0]:
+            out = node.show(text)
+            assert isinstance(out, dict)
+            assert "result" in out and "ui" in out

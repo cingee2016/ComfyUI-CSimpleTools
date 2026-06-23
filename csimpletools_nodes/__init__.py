@@ -63,7 +63,7 @@ NODE_DISPLAY_NAME_MAPPINGS = {
     "CSimpleAnyPassthrough": "CSimple Any Passthrough",
     "CSimpleAnyReroute": "CSimple Any Reroute",
     "CSimpleFormattedString": "CSimple Formatted String",
-    "CSimpleFormattedStringAB": "CSimple Formatted String (a-b)",
+    "CSimpleFormattedStringAB": "CSimple Formatted String (ab)",
     "CSimpleTimestamp": "CSimple Timestamp",
     "CSimpleLoopStep": "CSimple Loop Step",
 }

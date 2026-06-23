@@ -671,7 +671,7 @@ class CSimpleTimestamp:
         }
 
     @classmethod
-    def IS_CHANGED(cls, from_time=0.0):  # noqa: ANN001, ANN206
+    def IS_CHANGED(cls, from_time=0.0, times=0):  # noqa: ANN001, ANN206
         # Always return a new value so the node always re-executes.
         return float("NaN")
 

@@ -17,7 +17,7 @@ import os
 
 from csimpletools_nodes.utils import ImagePath
 
-logger = logging.getLogger("comfy.csimpletools")
+logger = logging.getLogger(__name__)
 # ComfyUI image tensors are torch tensors of shape ``[B, H, W, C]`` with values
 # in ``[0, 1]``. We accept them by name and stay stringly-typed here so this
 # module imports cleanly without a real ComfyUI runtime — essential for the

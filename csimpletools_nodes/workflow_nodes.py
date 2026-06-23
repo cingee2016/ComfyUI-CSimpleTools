@@ -19,7 +19,7 @@ from datetime import datetime
 
 from csimpletools_nodes.utils import ImagePath
 
-logger = logging.getLogger("comfy.csimpletools")
+logger = logging.getLogger(__name__)
 
 # Wildcard type accepted by ComfyUI — matches anything. Used for the generic
 # routing / pass-through nodes below.

@@ -187,3 +187,70 @@ app.registerExtension({
     setInterval(attachAllPassthrough, 500);
   },
 });
+
+// ===========================================================================
+// CSimpleShowTextList — render the merged text as an in-node read-only block
+// ===========================================================================
+
+const SHOW_TEXT_LIST_NODE = "CSimpleShowTextList";
+const SHOW_TEXT_LIST_DOM_ID = "csimple-show-text-list-dom";
+
+/** Render/refresh the merged-text block on a Show Text List node. */
+function renderShowTextList(node) {
+  if (!node || node.type !== SHOW_TEXT_LIST_NODE) return;
+  let dom = node[SHOW_TEXT_LIST_DOM_ID];
+  if (!dom) {
+    dom = document.createElement("div");
+    dom.style.background = "rgba(0,0,0,0.35)";
+    dom.style.padding = "4px 6px";
+    dom.style.marginTop = "2px";
+    dom.style.fontFamily = "monospace";
+    dom.style.fontVariantNumeric = "tabular-nums";
+    dom.style.fontSize = "11px";
+    dom.style.whiteSpace = "pre-wrap";
+    dom.style.wordBreak = "break-word";
+    dom.style.maxHeight = "200px";
+    dom.style.overflow = "auto";
+    dom.style.border = "1px solid rgba(255,255,255,0.15)";
+    dom.textContent = "";
+    node[SHOW_TEXT_LIST_DOM_ID] = dom;
+    node.addDOMWidget?.(
+      "show_text_list",
+      "CSIMPLE_SHOW_TEXT_LIST",
+      dom,
+      { getValue: () => dom.textContent, setValue: () => {} }
+    );
+  }
+  dom.textContent = node.__csimpleShowText ?? "";
+  node.onResize?.(node.size);
+  node.setDirtyCanvas?.(true, true);
+}
+
+app.registerExtension({
+  name: EXTENSION_ID + ".show_text_list",
+  async beforeRegisterNodeDef(_nodeType, data) {
+    if (data.name !== SHOW_TEXT_LIST_NODE) return;
+    // the block may be rendered before the first execution (empty).
+    const onExecuted = data?.onExecuted;
+    data.onExecuted = function (message) {
+      const r = onExecuted ? onExecuted.apply(this, message) : undefined;
+      try {
+        const text =
+          message &&
+          message.ui &&
+          (message.ui.text || (message.ui.text_list && message.ui.text_list[0]));
+        this.__csimpleShowText = Array.isArray(text) ? text.join("\n") : text;
+        renderShowTextList(this);
+      } catch (e) {
+        /* never let display break the execution flow */
+      }
+      return r;
+    };
+  },
+  async nodeCreated(node) {
+    if (node && node.type === SHOW_TEXT_LIST_NODE) {
+      node.__csimpleShowText = "";
+      renderShowTextList(node);
+    }
+  },
+});

@@ -744,8 +744,8 @@ class CSimpleShowTextList:
 
     def show(self, text):  # noqa: ANN001, ANN202
         merged = self._merge(text)
-        # ``ui.text`` is the conventional key the ComfyUI frontend renders as a
-        # text block; we split back into lines for per-line display. ``result``
-        # carries the merged string onto the output port.
-        lines = merged.split("\n") if merged else []
-        return {"ui": {"text": lines}, "result": (merged,)}
+        # ``ui.text`` is rendered by the frontend extension (web/js/) into a
+        # read-only text block; we pass the full merged string so multi-line
+        # items keep their internal newlines intact. ``result`` carries the
+        # same merged string onto the ``text`` output port.
+        return {"ui": {"text": merged}, "result": (merged,)}

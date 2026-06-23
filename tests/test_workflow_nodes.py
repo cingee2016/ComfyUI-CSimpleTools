@@ -759,8 +759,9 @@ class TestCSimpleShowTextList:
     # -- behaviour: show() return shape -------------------------------------
     def test_show_returns_result_and_ui(self):
         out = self.NODE().show(["a", "b"])
-        # ui.text holds the per-line list the frontend renders as a text block
-        assert out["ui"]["text"] == ["a", "b"]
+        # ui.text carries the full merged multi-line string (the frontend
+        # extension renders it verbatim into a read-only text block).
+        assert out["ui"]["text"] == "a\nb"
         # result carries the merged string onto the output port
         assert out["result"] == ("a\nb",)
 
@@ -773,12 +774,12 @@ class TestCSimpleShowTextList:
     def test_show_empty_input(self):
         out = self.NODE().show([])
         assert out["result"] == ("",)
-        assert out["ui"]["text"] == []
+        assert out["ui"]["text"] == ""
 
     def test_show_preserves_multiline_items_in_ui(self):
-        # a multi-line item shows up as multiple lines in ui.text
+        # a multi-line item keeps its internal newline in ui.text
         out = self.NODE().show(["a\nb", "c"])
-        assert out["ui"]["text"] == ["a", "b", "c"]
+        assert out["ui"]["text"] == "a\nb\nc"
         assert out["result"] == ("a\nb\nc",)
 
     def test_show_never_raises(self):

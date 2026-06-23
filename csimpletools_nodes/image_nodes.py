@@ -392,9 +392,10 @@ class CSimpleImageListLoad:
         tensors = []
         for path in paths:
             tensor = self._load_image(path)
-            logger.info(f"Loaded image {path} as {tensor.shape}")
+            # logger.info(f"Loaded image {path} as {tensor.shape}")
             if tensor is not None:
                 tensors.append(tensor)
+        logger.info(f"Loaded {len(tensors)} images from {directory}")
         return tensors
 
     def load(self, directory, include_subdirectories, start, batch):  # noqa: ANN001, ANN202

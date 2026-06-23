@@ -134,20 +134,21 @@ class CSimpleLoopStep:
     """
 
     CATEGORY = "csimpletools/workflow"
-    RETURN_TYPES = ("INT", "INT")
-    RETURN_NAMES = ("from_index", "to_index")
+    RETURN_TYPES = ("STRING", "INT", "INT", "INT", "INT")
+    RETURN_NAMES = ("directory", "from_index", "to_index", "step", "step_size")
     FUNCTION = "count"
 
     @classmethod
     def INPUT_TYPES(cls):
         return {
             "required": {
+                "directory": ("STRING", {"default": "", "multiline": False}),
                 "step": ("INT", {"default": 0}),
                 "step_size": ("INT", {"default": 20}),
             },
         }
 
-    def count(self, step, step_size):  # noqa: ANN001, ANN202
+    def count(self, directory, step, step_size):  # noqa: ANN001, ANN202
         """Return the number of image files directly inside ``directory``.
 
         Returns ``0`` if the path does not exist or is not a directory so the
@@ -155,7 +156,7 @@ class CSimpleLoopStep:
         """
         from_index = step * step_size
         to_index = from_index + step_size - 1
-        return (from_index, to_index)
+        return (directory, from_index, to_index, step, step_size)
 
 class CSimpleDirectoryClean:
     """Clear the files in a directory.

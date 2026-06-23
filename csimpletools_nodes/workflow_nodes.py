@@ -202,6 +202,10 @@ class CSimpleDirectoryClean:
             },
         }
 
+    # 兼容 Ctrl+B 系统Bypass自动直通
+    def passthrough(self, directory):
+        return (directory,)
+
     def _clean_files(self, directory):  # noqa: ANN001, ANN202 - pure seam for testing
         """Delete every regular file directly inside ``directory``.
 

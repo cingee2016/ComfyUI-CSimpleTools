@@ -187,7 +187,7 @@ class CSimpleDirectoryClean:
     RETURN_TYPES = ("STRING",)
     RETURN_NAMES = ("directory",)
     FUNCTION = "clean"
-    # OUTPUT_NODE = True
+    OUTPUT_NODE = True
 
     @classmethod
     def IS_CHANGED(cls, directory):  # noqa: ANN001, ANN206 - ComfyUI hook signature

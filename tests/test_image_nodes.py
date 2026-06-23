@@ -229,13 +229,15 @@ class TestCSimpleImageListSave:
         assert len(result) == 1
 
     def test_save_without_clean_leaves_stale_files(self, tmp_path):
-        # default behaviour (clean=False): stale files from a previous larger run remain
+        # default behaviour (clean=False): existing files are never overwritten;
+        # new images are saved with incremented indices to avoid conflicts
         self.NODE().save([self._img(), self._img()], str(tmp_path), "frame", "", False)
         assert self._list_pngs(tmp_path) == ["frame_0001.png", "frame_0002.png"]
-        # second run with 1 image -> frame_0001 overwritten, frame_0002 lingers
+        # second run with 1 image -> frame_0001 and frame_0002 already exist,
+        # so the new image is saved as frame_0003
         (count,) = self.NODE().save([self._img()], str(tmp_path), "frame", "", False)
         assert count == 1
-        assert self._list_pngs(tmp_path) == ["frame_0001.png", "frame_0002.png"]
+        assert self._list_pngs(tmp_path) == ["frame_0001.png", "frame_0002.png", "frame_0003.png"]
 
     # -- clean_before_save --------------------------------------------------
     def test_clean_before_save_removes_stale_files(self, tmp_path):
@@ -348,7 +350,7 @@ class TestCSimpleImageListLoad:
     def test_is_changed_forces_rerun(self):
         import math
 
-        value = self.NODE.IS_CHANGED("/some/dir", False)
+        value = self.NODE.IS_CHANGED("/some/dir", False, 0, -1)
         assert isinstance(value, float)
         assert math.isnan(value)
         assert value != value  # NaN != NaN: cache-invalidation contract

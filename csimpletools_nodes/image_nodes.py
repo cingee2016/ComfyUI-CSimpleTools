@@ -255,6 +255,11 @@ class CSimpleImageListSave:
         existing files in it first (non-recursively). Returns ``0`` (never
         raises) when the directory is empty, the image list is empty, or PIL is
         unavailable.
+
+        Files are saved with sequential indices starting from 1. If a file with
+        the generated name already exists, the index is incremented until a
+        non-existent filename is found, ensuring existing files are never
+        overwritten.
         """
         directory = self._unwrap(directory)
         filename_prefix = self._unwrap(filename_prefix)
@@ -275,7 +280,12 @@ class CSimpleImageListSave:
         for idx, tensor in enumerate(frames, start=1):
             pil = self._tensor_to_pil(tensor)
             filename = _build_filename(filename_prefix, idx, filename_suffix, index_width=4)
-            pil.save(os.path.join(directory, filename))
+            filepath = os.path.join(directory, filename)
+            while os.path.exists(filepath):
+                idx += 1
+                filename = _build_filename(filename_prefix, idx, filename_suffix, index_width=4)
+                filepath = os.path.join(directory, filename)
+            pil.save(filepath)
             saved += 1
         logger.info(f"Saved {saved} images to {directory}")
         return saved

@@ -361,11 +361,11 @@ class CSimpleImageListLoad:
             },
         }
 
-    @classmethod
-    def IS_CHANGED(cls, directory, include_subdirectories, start, batch):  # noqa: ANN001, ANN206
-        # the directory contents may change between runs even if the path string
-        # is unchanged — force a fresh scan every run.
-        return float("NaN")
+    # @classmethod
+    # def IS_CHANGED(cls, directory, include_subdirectories, start, batch):  # noqa: ANN001, ANN206
+    #     # the directory contents may change between runs even if the path string
+    #     # is unchanged — force a fresh scan every run.
+    #     return float("NaN")
 
     def _load_image(self, path):  # noqa: ANN001, ANN202 - pure seam
         """Decode an image file into a ComfyUI-style ``[H,W,C]`` float tensor.

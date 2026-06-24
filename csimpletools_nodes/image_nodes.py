@@ -447,7 +447,7 @@ class CSimpleImageListLoad:
                 "directory": ("STRING", {"default": "", "multiline": True}),
                 "include_subdirectories": ("BOOLEAN", {"default": False}),
                 "start": ("INT", {"default": 0}),
-                "batch": ("INT", {"default": -1}),
+                "batch": ("INT", {"default": -1, "min": -99}),
             },
         }
 

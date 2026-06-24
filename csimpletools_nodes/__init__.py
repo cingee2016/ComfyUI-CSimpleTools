@@ -11,6 +11,7 @@ Nodes are grouped by category:
 
 from csimpletools_nodes.image_nodes import (
     CSimpleImageListLoad,
+    CSimpleImageListLoadOnce,
     CSimpleImageListPack,
     CSimpleImageListSave,
     CSimpleImageListSize,
@@ -35,6 +36,7 @@ NODE_CLASS_MAPPINGS = {
     "CSimpleImageListSize": CSimpleImageListSize,
     "CSimpleImageListSave": CSimpleImageListSave,
     "CSimpleImageListLoad": CSimpleImageListLoad,
+    "CSimpleImageListLoadOnce": CSimpleImageListLoadOnce,
     "CSimpleImageListPack": CSimpleImageListPack,
     "CSimpleImageListUnpack": CSimpleImageListUnpack,
     "CSimpleImageSave": CSimpleImageSave,
@@ -55,6 +57,7 @@ NODE_DISPLAY_NAME_MAPPINGS = {
     "CSimpleImageListSize": "CSimple Image List Size",
     "CSimpleImageListSave": "CSimple Image List Save",
     "CSimpleImageListLoad": "CSimple Image List Load",
+    "CSimpleImageListLoadOnce": "CSimple Image List Load Once",
     "CSimpleImageListPack": "CSimple Image List Pack",
     "CSimpleImageListUnpack": "CSimple Image List Unpack",
     "CSimpleImageSave": "CSimple Image Save",

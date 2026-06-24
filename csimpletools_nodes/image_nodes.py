@@ -324,6 +324,96 @@ def _unwrap(value):
     return value
 
 
+class CSimpleImageListLoadOnce:
+    """Load every image in a directory and return it as an image list.
+
+    Inputs:
+    * ``directory``           — path to scan.
+    * ``include_subdirectories`` — when ``False`` (default) only images directly
+      inside ``directory`` are loaded, in case-insensitive alphabetical order by
+      filename. When ``True`` the whole subtree is walked in depth-first
+      pre-order: directories are visited in alphabetical order, and within each
+      directory the files are emitted alphabetically before descending.
+
+    Output is an image list (via ``OUTPUT_IS_LIST``), so downstream list-aware
+    nodes (e.g. :class:`CSimpleImageListSize`, :class:`CSimpleImageListLoadOnce`)
+    see one entry per image.
+
+    ``IS_CHANGED`` returns ``NaN`` so the directory contents are re-scanned on
+    every run (the filesystem may change between runs even if the path string
+    is unchanged).
+    """
+
+    CATEGORY = "csimpletools/image"
+    RETURN_TYPES = (IMAGE,)
+    RETURN_NAMES = ("images",)
+    FUNCTION = "load"
+    OUTPUT_IS_LIST = (True,)
+
+    @classmethod
+    def INPUT_TYPES(cls):
+        return {
+            "required": {
+                "directory": ("STRING", {"default": "", "multiline": True}),
+                "include_subdirectories": ("BOOLEAN", {"default": False}),
+                "start": ("INT", {"default": 0}),
+                "batch": ("INT", {"default": -1, "min": -99}),
+            },
+        }
+
+    # @classmethod
+    # def IS_CHANGED(cls, directory, include_subdirectories, start, batch):  # noqa: ANN001, ANN206
+    #     # the directory contents may change between runs even if the path string
+    #     # is unchanged — force a fresh scan every run.
+    #     return float("NaN")
+
+    def _load_image(self, path):  # noqa: ANN001, ANN202 - pure seam
+        """Decode an image file into a ComfyUI-style ``[H,W,C]`` float tensor.
+
+        Returns ``None`` if the file can't be decoded (so a single bad file
+        doesn't abort the whole load). Uses PIL + numpy + torch.
+        """
+        try:
+            import numpy as np
+            import torch
+            from PIL import Image as PILImage
+        except ImportError:
+            return None
+
+        try:
+            with PILImage.open(path) as img:
+                img = img.convert("RGB")
+                arr = np.array(img).astype(np.float32) / 255.0  # [H, W, C]
+            # 核心修复：使用 .unsqueeze(0) 增加 Batch 维度 -> [1, H, W, C]
+            return torch.from_numpy(arr).unsqueeze(0)
+        except (OSError, ValueError):
+            return None
+
+    def _load(self, directory, include_subdirectories, start, batch):  # noqa: ANN001, ANN202 - pure seam
+        """Return a list of image tensors for the given directory.
+
+        Unreadable/corrupt files are skipped (they don't abort the load). The
+        list is empty for a missing/empty directory.
+        """
+        if batch <= 0:
+            paths = ImagePath.collect_paths(directory, include_subdirectories)
+        else:
+            paths = ImagePath.collect_paths(directory, include_subdirectories)[start : start + batch]
+        tensors = []
+        for path in paths:
+            tensor = self._load_image(path)
+            # logger.info(f"Loaded image {path} as {tensor.shape}")
+            if tensor is not None:
+                tensors.append(tensor)
+        logger.info(f"Loaded {len(tensors)} images from {directory}")
+        return tensors
+
+    def load(self, directory, include_subdirectories, start, batch):  # noqa: ANN001, ANN202
+        # Returning a 1-tuple whose single element is the list, combined with
+        # OUTPUT_IS_LIST=(True,), makes ComfyUI unroll it into an image list.
+        return (self._load(directory, include_subdirectories, start, batch),)
+
+
 class CSimpleImageListLoad:
     """Load every image in a directory and return it as an image list.
 
@@ -361,11 +451,11 @@ class CSimpleImageListLoad:
             },
         }
 
-    # @classmethod
-    # def IS_CHANGED(cls, directory, include_subdirectories, start, batch):  # noqa: ANN001, ANN206
-    #     # the directory contents may change between runs even if the path string
-    #     # is unchanged — force a fresh scan every run.
-    #     return float("NaN")
+    @classmethod
+    def IS_CHANGED(cls, directory, include_subdirectories, start, batch):  # noqa: ANN001, ANN206
+        # the directory contents may change between runs even if the path string
+        # is unchanged — force a fresh scan every run.
+        return float("NaN")
 
     def _load_image(self, path):  # noqa: ANN001, ANN202 - pure seam
         """Decode an image file into a ComfyUI-style ``[H,W,C]`` float tensor.

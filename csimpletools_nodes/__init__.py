@@ -21,6 +21,7 @@ from csimpletools_nodes.image_nodes import (
 from csimpletools_nodes.workflow_nodes import (
     CSimpleAnyPassthrough,
     CSimpleAnyReroute,
+    CSimpleAnyRerouteNamed,
     CSimpleDirectoryClean,
     CSimpleDirectoryImageCount,
     CSimpleDirectoryImageGroup,
@@ -45,6 +46,7 @@ NODE_CLASS_MAPPINGS = {
     "CSimpleFirstExistingDirectory": CSimpleFirstExistingDirectory,
     "CSimpleAnyPassthrough": CSimpleAnyPassthrough,
     "CSimpleAnyReroute": CSimpleAnyReroute,
+    "CSimpleAnyRerouteNamed": CSimpleAnyRerouteNamed,
     "CSimpleFormattedString": CSimpleFormattedString,
     "CSimpleFormattedStringAB": CSimpleFormattedStringAB,
     "CSimpleLoopStep": CSimpleLoopStep,
@@ -67,6 +69,7 @@ NODE_DISPLAY_NAME_MAPPINGS = {
     "CSimpleFirstExistingDirectory": "CSimple First Existing Directory",
     "CSimpleAnyPassthrough": "CSimple Any Passthrough",
     "CSimpleAnyReroute": "CSimple Any Reroute",
+    "CSimpleAnyRerouteNamed": "CSimple Any Reroute (Named)",
     "CSimpleFormattedString": "CSimple Formatted String",
     "CSimpleFormattedStringAB": "CSimple Formatted String (ab)",
     "CSimpleTimestamp": "CSimple Timestamp",

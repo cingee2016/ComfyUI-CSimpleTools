@@ -383,6 +383,32 @@ class CSimpleAnyReroute:
         return (value,)
 
 
+class CSimpleAnyRerouteNamed:
+    """Pass a single value through unchanged, preserving its type and slot names.
+
+    Identical to CSimpleAnyReroute, but the input and output slot names remain
+    fixed as "value" and are not automatically updated based on the connected
+    type. Use this when you need consistent slot naming regardless of what
+    type is wired through.
+    """
+
+    CATEGORY = "csimpletools/workflow"
+    RETURN_TYPES = (ANY,)
+    RETURN_NAMES = ("value",)
+    FUNCTION = "reroute"
+
+    @classmethod
+    def INPUT_TYPES(cls):
+        return {
+            "optional": {
+                "value": (ANY, {}),
+            },
+        }
+
+    def reroute(self, value=None):  # noqa: ANN001
+        return (value,)
+
+
 class CSimpleFormattedString:
     """Format an optional value ``a`` and/or the current date/time into a string.
 

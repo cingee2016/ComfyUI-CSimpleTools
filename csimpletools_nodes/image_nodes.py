@@ -166,7 +166,7 @@ class CSimpleImageListSave:
         return {
             "required": {
                 "images": (IMAGE,),
-                "directory": ("STRING", {"default": "", "multiline": False}),
+                "directory": ("STRING", {"default": "", "multiline": True}),
                 "filename_prefix": ("STRING", {"default": "image", "multiline": False}),
                 "filename_suffix": ("STRING", {"default": "", "multiline": False}),
                 "clean_before_save": ("BOOLEAN", {"default": False}),

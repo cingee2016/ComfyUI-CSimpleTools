@@ -13,7 +13,9 @@
  * with the `input_count` widget. The backend declares all 26 letters; here
  * the node only carries the first `input_count` of them, so slots are
  * added/removed rather than hidden (the canvas does not honour a `hidden`
- * flag on slots). Same hook-independent sweep as a safety net.
+ * flag on slots). Its hooks go on the node class itself: ComfyUI fires
+ * `nodeCreated` from inside the constructor, where `node.type` is still "".
+ * Same hook-independent sweep as a safety net.
  */
 import { app } from "/scripts/app.js";
 
@@ -197,18 +199,36 @@ app.registerExtension({
 // ===========================================================================
 // CSimpleFormattedString — lettered inputs a..z follow the `input_count` widget
 // ===========================================================================
+//
+// The node definition declares all 26 letters, so every node starts out with
+// 26 slots and ComfyUI sizes it to fit them. Two paths keep that invisible:
+//
+//   creation — once the slots are trimmed, shrink the node to match;
+//   load     — ComfyUI's configure() puts back every defined input the saved
+//              workflow lacks (all 26 letters), and the caller then grows the
+//              node to fit its slots. The surplus is dropped inside
+//              configure(), before that sizing, so the saved size survives.
 
 const FORMATTED_STRING_NODE = "CSimpleFormattedString";
 const FORMATTED_STRING_COUNT_WIDGET = "input_count";
 const FORMATTED_STRING_INPUT_NAMES = "abcdefghijklmnopqrstuvwxyz".split("");
 
-/** Add/remove the lettered slots so exactly `input_count` of them remain. */
-function syncInputCount(node) {
-  if (!node || !node.inputs) return;
+/** How many lettered slots the serialised node carries. */
+function savedInputCount(info) {
+  const inputs = (info && info.inputs) || [];
+  return inputs.filter((input) => input && FORMATTED_STRING_INPUT_NAMES.indexOf(input.name) >= 0).length;
+}
+
+/** `input_count` clamped to the letters available; null while the widget does not exist. */
+function inputCountOf(node) {
   const widget = findWidget(node, FORMATTED_STRING_COUNT_WIDGET);
-  if (!widget) return;
-  const max = FORMATTED_STRING_INPUT_NAMES.length;
-  const count = Math.max(0, Math.min(max, Number(widget.value) || 0));
+  if (!widget) return null;
+  return Math.max(0, Math.min(FORMATTED_STRING_INPUT_NAMES.length, Number(widget.value) || 0));
+}
+
+/** Add/remove the lettered slots so exactly `count` of them remain. */
+function syncInputCount(node, count) {
+  if (!node || !node.inputs || count == null) return;
   // Removing a slot also drops its link, so a letter beyond `input_count` can
   // never reach the backend still wired.
   for (let i = node.inputs.length - 1; i >= 0; i--) {
@@ -227,9 +247,7 @@ function syncInputCount(node) {
   }
 }
 
-function attachInputCount(node) {
-  if (!node) return;
-  syncInputCount(node);
+function hookInputCountWidget(node) {
   const widget = findWidget(node, FORMATTED_STRING_COUNT_WIDGET);
   // The widget may not exist yet on the first call; the sweep below retries.
   if (!widget || widget.__csimpleInputCountHooked) return;
@@ -237,8 +255,56 @@ function attachInputCount(node) {
   const original = widget.callback;
   widget.callback = function (...args) {
     const r = original ? original.apply(this, args) : undefined;
-    syncInputCount(node);
+    syncInputCount(node, inputCountOf(node));
     return r;
+  };
+}
+
+function attachInputCount(node) {
+  if (!node) return;
+  syncInputCount(node, inputCountOf(node));
+  hookInputCountWidget(node);
+}
+
+/** Called once ComfyUI has created the node: trim the slots, then the node. */
+function fitInputCount(node) {
+  // ComfyUI sized the node for all 26 slots. Keep whatever room it added on
+  // top of the bare minimum and give back the rest.
+  const minimum = node.computeSize();
+  const extraWidth = node.size[0] - minimum[0];
+  const extraHeight = node.size[1] - minimum[1];
+  syncInputCount(node, inputCountOf(node));
+  const fitted = node.computeSize();
+  node.setSize([fitted[0] + extraWidth, fitted[1] + extraHeight]);
+}
+
+/**
+ * Hook the node class. `nodeCreated` fires before `node.type` is assigned,
+ * so the extension-level hook cannot tell this node type apart.
+ */
+function patchFormattedString(nodeType, nodeData) {
+  if (!nodeType || !nodeType.prototype || nodeData?.name !== FORMATTED_STRING_NODE) return;
+  const proto = nodeType.prototype;
+  if (proto.__csimpleInputCountPatched) return;
+  proto.__csimpleInputCountPatched = true;
+
+  const originalConfigure = proto.configure;
+  proto.configure = function (info) {
+    // Read before ComfyUI merges the definition's inputs back in.
+    const saved = savedInputCount(info);
+    const result = originalConfigure.apply(this, arguments);
+    // Undo that merge and nothing else: a slot the file itself carries is
+    // left to `input_count` (loadedGraphNode, or the sweep below).
+    syncInputCount(this, Math.max(saved, inputCountOf(this) ?? 0));
+    return result;
+  };
+
+  const originalOnNodeCreated = proto.onNodeCreated;
+  proto.onNodeCreated = function () {
+    const result = originalOnNodeCreated?.apply(this, arguments);
+    fitInputCount(this);
+    hookInputCountWidget(this);
+    return result;
   };
 }
 
@@ -252,8 +318,8 @@ function attachAllInputCount() {
 
 app.registerExtension({
   name: EXTENSION_ID + ".formatted_string",
-  async nodeCreated(node) {
-    if (node && node.type === FORMATTED_STRING_NODE) attachInputCount(node);
+  async beforeRegisterNodeDef(nodeType, nodeData) {
+    patchFormattedString(nodeType, nodeData);
   },
   async loadedGraphNode(node) {
     if (node && node.type === FORMATTED_STRING_NODE) attachInputCount(node);

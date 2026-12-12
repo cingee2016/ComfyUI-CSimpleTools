@@ -15,7 +15,11 @@ from csimpletools_nodes.image_nodes import (
     CSimpleImageListLoad,
     CSimpleImageListSave,
     CSimpleImageListSize,
+    CSimpleImageListUnpack,
     CSimpleImageSave,
+    _build_filename,
+    _next_unique_path,
+    _split_frames,
 )
 from csimpletools_nodes.utils import ImagePath
 
@@ -109,6 +113,91 @@ class TestCSimpleImageListSize:
 
     def test_size_returns_tuple(self):
         result = self.NODE().size([self._img()])
+        assert isinstance(result, tuple)
+        assert len(result) == 1
+
+
+class TestCSimpleImageListUnpack:
+    NODE = CSimpleImageListUnpack
+
+    # -- contract -----------------------------------------------------------
+    def test_category(self):
+        assert self.NODE.CATEGORY == "csimpletools/image"
+
+    def test_return_types(self):
+        assert self.NODE.RETURN_TYPES == ("IMAGE",)
+
+    def test_return_names(self):
+        assert self.NODE.RETURN_NAMES == ("images",)
+
+    def test_function_name(self):
+        assert self.NODE.FUNCTION == "relist"
+
+    def test_output_is_list(self):
+        # the picked item is emitted as a list, so downstream list-aware nodes
+        # see its elements one by one
+        assert self.NODE.OUTPUT_IS_LIST == (True,)
+
+    def test_input_types_structure(self):
+        required = self.NODE.INPUT_TYPES()["required"]
+        assert required["images"] == ("IMAGE",)
+        assert required["unpack"][0] == "INT"
+        assert required["unpack"][1] == {"default": 0}
+
+    # -- helpers ------------------------------------------------------------
+    def _img(self, batch=1):
+        return torch.zeros(batch, 4, 4, 3, dtype=torch.float32)
+
+    def _images(self, n=3):
+        return [self._img() for _ in range(n)]
+
+    # -- behaviour ----------------------------------------------------------
+    def test_picks_index_wrapped_in_list(self):
+        # in ComfyUI every input of an INPUT_IS_LIST node arrives as a 1-element list
+        images = self._images()
+        (result,) = self.NODE().relist(images, [1])
+        assert result is images[1]
+
+    def test_picks_plain_scalar_index(self):
+        # a plain number is accepted too (direct calls / unit tests)
+        images = self._images()
+        (result,) = self.NODE().relist(images, 1)
+        assert result is images[1]
+
+    def test_picks_first_and_last(self):
+        images = self._images()
+        node = self.NODE()
+        assert node._relist(images, [0]) is images[0]
+        assert node._relist(images, [2]) is images[2]
+
+    def test_picks_an_item_that_is_itself_a_list(self):
+        # the CSimpleImageListPack shape: each item is a group (image list)
+        groups = [[self._img(), self._img()], [self._img()], [self._img(), self._img()]]
+        (result,) = self.NODE().relist(groups, [2])
+        assert result is groups[2]
+        assert len(result) == 2
+
+    def test_index_equal_to_size_returns_empty(self):
+        images = self._images()
+        (result,) = self.NODE().relist(images, [3])
+        assert result == []
+
+    def test_index_beyond_size_returns_empty(self):
+        images = self._images()
+        assert self.NODE()._relist(images, [99]) == []
+
+    def test_negative_index_returns_empty(self):
+        images = self._images()
+        node = self.NODE()
+        # -1 must not wrap around to the last item
+        assert node._relist(images, [-1]) == []
+        assert node._relist(images, -3) == []
+
+    def test_empty_image_list_returns_empty(self):
+        assert self.NODE()._relist([], [0]) == []
+
+    def test_relist_returns_tuple(self):
+        result = self.NODE().relist(self._images(1), [0])
         assert isinstance(result, tuple)
         assert len(result) == 1
 
@@ -623,7 +712,7 @@ class TestCSimpleImageSave:
         rgba[0, 0, 0] = torch.tensor([1.0, 0.0, 0.0, 1.0])
         rgba[0, 0, 1] = torch.tensor([0.0, 1.0, 0.0, 0.5])
         self.NODE().save(rgba, str(tmp_path), "img", "")
-        loaded = PILImage.open(tmp_path / "img_00001.png")
+        loaded = PILImage.open(tmp_path / "img_0001.png")
         assert loaded.mode == "RGBA"
         assert loaded.getpixel((0, 0)) == (255, 0, 0, 255)
         assert loaded.getpixel((1, 0)) == (0, 255, 0, 128)
@@ -633,75 +722,75 @@ class TestCSimpleImageSave:
 
         gray = torch.full((1, 2, 2, 1), 0.5, dtype=torch.float32)
         self.NODE().save(gray, str(tmp_path), "img", "")
-        loaded = PILImage.open(tmp_path / "img_00001.png")
+        loaded = PILImage.open(tmp_path / "img_0001.png")
         assert loaded.mode == "L"
         assert loaded.getpixel((0, 0)) == 128
 
     # -- behaviour: conflict-incrementing index (no overwrite) -------------
     def test_save_starts_at_index_1(self, tmp_path):
         self.NODE().save(self._img(), str(tmp_path), "frame", "")
-        assert self._list_pngs(tmp_path) == ["frame_00001.png"]
+        assert self._list_pngs(tmp_path) == ["frame_0001.png"]
 
     def test_save_with_suffix_appends_suffix(self, tmp_path):
         self.NODE().save(self._img(), str(tmp_path), "frame", "final")
-        assert self._list_pngs(tmp_path) == ["frame_00001_final.png"]
+        assert self._list_pngs(tmp_path) == ["frame_0001_final.png"]
 
     def test_save_with_empty_suffix_no_trailing_underscore(self, tmp_path):
         # empty suffix -> no trailing underscore (regression for naming)
         self.NODE().save(self._img(), str(tmp_path), "img", "")
-        assert self._list_pngs(tmp_path) == ["img_00001.png"]
+        assert self._list_pngs(tmp_path) == ["img_0001.png"]
 
     def test_save_with_suffix_conflict_increments_index(self, tmp_path):
         # same prefix+suffix, two saves -> indices 1 and 2, suffix preserved, no overwrite
         self.NODE().save(self._img(), str(tmp_path), "frame", "final")
         self.NODE().save(self._img(), str(tmp_path), "frame", "final")
-        assert self._list_pngs(tmp_path) == ["frame_00001_final.png", "frame_00002_final.png"]
+        assert self._list_pngs(tmp_path) == ["frame_0001_final.png", "frame_0002_final.png"]
 
     def test_save_no_overwrite_skips_existing(self, tmp_path):
-        # pre-create frame_00001.png so the save must move to index 2
-        (tmp_path / "frame_00001.png").write_bytes(b"existing")
+        # pre-create frame_0001.png so the save must move to index 2
+        (tmp_path / "frame_0001.png").write_bytes(b"existing")
         (result,) = self.NODE().save(self._img(), str(tmp_path), "frame", "")
         files = self._list_pngs(tmp_path)
-        assert files == ["frame_00001.png", "frame_00002.png"]
+        assert files == ["frame_0001.png", "frame_0002.png"]
         # the pre-existing file is untouched (still the placeholder bytes)
-        assert (tmp_path / "frame_00001.png").read_bytes() == b"existing"
+        assert (tmp_path / "frame_0001.png").read_bytes() == b"existing"
         assert result is not None  # passthrough unaffected
 
     def test_save_fills_gap_after_removed_file(self, tmp_path):
         # indices 1 and 3 exist; a single save should pick the first free = 2
-        (tmp_path / "frame_00001.png").write_bytes(b"x")
-        (tmp_path / "frame_00003.png").write_bytes(b"x")
+        (tmp_path / "frame_0001.png").write_bytes(b"x")
+        (tmp_path / "frame_0003.png").write_bytes(b"x")
         self.NODE().save(self._img(), str(tmp_path), "frame", "")
-        assert "frame_00002.png" in self._list_pngs(tmp_path)
-        assert "frame_00004.png" not in self._list_pngs(tmp_path)
+        assert "frame_0002.png" in self._list_pngs(tmp_path)
+        assert "frame_0004.png" not in self._list_pngs(tmp_path)
 
     def test_save_batch_assigns_unique_indices(self, tmp_path):
         # a 3-image batch must produce 3 distinct, sequential, non-colliding files
         self.NODE().save(self._img(batch=3), str(tmp_path), "x", "")
-        assert self._list_pngs(tmp_path) == ["x_00001.png", "x_00002.png", "x_00003.png"]
+        assert self._list_pngs(tmp_path) == ["x_0001.png", "x_0002.png", "x_0003.png"]
 
     def test_save_batch_skips_existing_indices(self, tmp_path):
         # existing files 1,2 -> batch of 2 must save to 3,4 (never overwrite)
-        (tmp_path / "img_00001.png").write_bytes(b"a")
-        (tmp_path / "img_00002.png").write_bytes(b"b")
+        (tmp_path / "img_0001.png").write_bytes(b"a")
+        (tmp_path / "img_0002.png").write_bytes(b"b")
         self.NODE().save(self._img(batch=2), str(tmp_path), "img", "")
         files = self._list_pngs(tmp_path)
-        assert files == ["img_00001.png", "img_00002.png", "img_00003.png", "img_00004.png"]
+        assert files == ["img_0001.png", "img_0002.png", "img_0003.png", "img_0004.png"]
         # originals untouched
-        assert (tmp_path / "img_00001.png").read_bytes() == b"a"
+        assert (tmp_path / "img_0001.png").read_bytes() == b"a"
 
     def test_save_rerun_does_not_overwrite(self, tmp_path):
         # run once -> 1 file; run again with same args -> second file at index 2
         self.NODE().save(self._img(), str(tmp_path), "frame", "")
         self.NODE().save(self._img(), str(tmp_path), "frame", "")
-        assert self._list_pngs(tmp_path) == ["frame_00001.png", "frame_00002.png"]
+        assert self._list_pngs(tmp_path) == ["frame_0001.png", "frame_0002.png"]
 
     # -- behaviour: directory handling -------------------------------------
     def test_save_creates_missing_directory(self, tmp_path):
         target = tmp_path / "out" / "sub"
         self.NODE().save(self._img(), str(target), "img", "")
         assert target.is_dir()
-        assert self._list_pngs(target) == ["img_00001.png"]
+        assert self._list_pngs(target) == ["img_0001.png"]
 
     def test_save_empty_directory_still_passthrough(self, tmp_path):
         # empty directory string: nothing saved, but image still passed through
@@ -718,34 +807,57 @@ class TestCSimpleImageSave:
 
     # -- unit: helpers ------------------------------------------------------
     def test_next_unique_path_returns_first_free(self, tmp_path):
-        node = self.NODE()
-        path, idx = node._next_unique_path(str(tmp_path), "p", "")
+        path, idx = _next_unique_path(str(tmp_path), "p", "")
         assert idx == 1
-        assert path.endswith("p_00001.png")
+        assert path.endswith("p_0001.png")
 
     def test_next_unique_path_skips_taken(self, tmp_path):
-        node = self.NODE()
-        (tmp_path / "p_00001.png").write_bytes(b"")
-        (tmp_path / "p_00002.png").write_bytes(b"")
-        path, idx = node._next_unique_path(str(tmp_path), "p", "")
+        (tmp_path / "p_0001.png").write_bytes(b"")
+        (tmp_path / "p_0002.png").write_bytes(b"")
+        path, idx = _next_unique_path(str(tmp_path), "p", "")
         assert idx == 3
-        assert path.endswith("p_00003.png")
+        assert path.endswith("p_0003.png")
 
     def test_next_unique_path_respects_start_index(self, tmp_path):
-        node = self.NODE()
-        path, idx = node._next_unique_path(str(tmp_path), "p", "", start_index=10)
+        path, idx = _next_unique_path(str(tmp_path), "p", "", start_index=10)
         assert idx == 10
-        assert path.endswith("p_00010.png")
+        assert path.endswith("p_0010.png")
 
     def test_next_unique_path_includes_suffix(self, tmp_path):
-        node = self.NODE()
-        path, idx = node._next_unique_path(str(tmp_path), "p", "final")
+        path, idx = _next_unique_path(str(tmp_path), "p", "final")
         assert idx == 1
-        assert path.endswith("p_00001_final.png")
+        assert path.endswith("p_0001_final.png")
 
     def test_next_unique_path_suffix_skips_taken(self, tmp_path):
-        node = self.NODE()
-        (tmp_path / "p_00001_final.png").write_bytes(b"")
-        path, idx = node._next_unique_path(str(tmp_path), "p", "final")
+        (tmp_path / "p_0001_final.png").write_bytes(b"")
+        path, idx = _next_unique_path(str(tmp_path), "p", "final")
         assert idx == 2
-        assert path.endswith("p_00002_final.png")
+        assert path.endswith("p_0002_final.png")
+
+
+class TestSaveHelpers:
+    """Module-level helpers shared by CSimpleImageSave and CSimpleImageListSave."""
+
+    def _img(self, batch=1):
+        return torch.zeros(batch, 4, 4, 3, dtype=torch.float32)
+
+    def test_build_filename_uses_4_digit_index(self):
+        # both save nodes name files with the same 4-digit index
+        assert _build_filename("img", 1, "") == "img_0001.png"
+        assert _build_filename("img", 1, "final") == "img_0001_final.png"
+
+    def test_split_frames_batch(self):
+        frames = _split_frames(self._img(batch=3))
+        assert len(frames) == 3
+        assert all(f.shape == (4, 4, 3) for f in frames)
+
+    def test_split_frames_single_image(self):
+        image = self._img()[0]
+        frames = _split_frames(image)
+        assert len(frames) == 1
+        assert frames[0] is image
+
+    def test_split_frames_rejects_non_tensor(self):
+        assert _split_frames(None) == []
+        assert _split_frames("not a tensor") == []
+        assert _split_frames(self._img(batch=0)) == []

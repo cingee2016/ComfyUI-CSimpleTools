@@ -11,14 +11,10 @@ A collection of [ComfyUI](https://github.com/comfyanonymous/ComfyUI) custom node
 ### Image processing (`csimpletools/image`)
 | Node | Description |
 |------|-------------|
-| **CSimple Image Resize** | Resize an image tensor to a target width/height (stub: pass-through). |
-| **CSimple Image Filter** | Apply a named filter (blur/sharpen/grayscale/invert) with a strength knob (stub: pass-through). |
 
 ### Workflow tools (`csimpletools/workflow`)
 | Node | Description |
 |------|-------------|
-| **CSimple Batch Process** | Pass-through helper for batching operations. |
-| **CSimple Condition Route** | Route one of two inputs through based on a boolean condition (implemented). |
 | **CSimple Show Text List** | Merge one or more text inputs into a single multi-line string and display it. |
 
 ## Installation

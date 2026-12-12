@@ -18,6 +18,7 @@ from csimpletools_nodes.workflow_nodes import (
     CSimpleAnyPassthrough,
     CSimpleDirectoryClean,
     CSimpleDirectoryImageCount,
+    CSimpleDirectoryImageGroup,
     CSimpleFirstExistingDirectory,
     CSimpleFormattedString,
     CSimpleShowTextList,
@@ -110,6 +111,65 @@ class TestCSimpleDirectoryImageCount:
         result = self.NODE().count(str(tmp_path))
         assert isinstance(result, tuple)
         assert len(result) == 2
+
+
+class TestCSimpleDirectoryImageGroup:
+    NODE = CSimpleDirectoryImageGroup
+
+    # -- contract -----------------------------------------------------------
+    def test_category(self):
+        assert self.NODE.CATEGORY == "csimpletools/workflow"
+
+    def test_return_types(self):
+        assert self.NODE.RETURN_TYPES == ("STRING", "INT", "INT", "INT")
+
+    def test_return_names(self):
+        assert self.NODE.RETURN_NAMES == ("directory", "count", "groups", "group_size")
+
+    def test_function_name(self):
+        assert self.NODE.FUNCTION == "count"
+
+    def test_input_types_structure(self):
+        required = self.NODE.INPUT_TYPES()["required"]
+        assert required["directory"][0] == "STRING"
+        assert required["group_size"][0] == "INT"
+
+    def test_group_size_min_is_1(self):
+        # group_size = 0 would raise ZeroDivisionError in ceil(count / group_size)
+        options = self.NODE.INPUT_TYPES()["required"]["group_size"][1]
+        assert options["default"] == 20
+        assert options["min"] == 1
+
+    # -- helpers ------------------------------------------------------------
+    def _make_images(self, dir_path, names):
+        for name in names:
+            (dir_path / name).write_bytes(b"")
+
+    # -- behaviour ----------------------------------------------------------
+    def test_count_exact_multiple(self, tmp_path):
+        self._make_images(tmp_path, [f"{i}.png" for i in range(40)])
+        result = self.NODE().count(str(tmp_path), 20)
+        assert result == (str(tmp_path), 40, 2, 20)
+
+    def test_count_partial_last_group_rounds_up(self, tmp_path):
+        self._make_images(tmp_path, [f"{i}.png" for i in range(45)])
+        _directory, count, groups, _group_size = self.NODE().count(str(tmp_path), 20)
+        assert (count, groups) == (45, 3)
+
+    def test_count_empty_directory_gives_zero_groups(self, tmp_path):
+        _directory, count, groups, _group_size = self.NODE().count(str(tmp_path), 20)
+        assert (count, groups) == (0, 0)
+
+    def test_count_echoes_directory_and_group_size(self, tmp_path):
+        self._make_images(tmp_path, ["a.png"])
+        directory, _count, groups, group_size = self.NODE().count(str(tmp_path), 1)
+        assert directory == str(tmp_path)
+        assert (groups, group_size) == (1, 1)
+
+    def test_count_returns_tuple(self, tmp_path):
+        result = self.NODE().count(str(tmp_path), 20)
+        assert isinstance(result, tuple)
+        assert len(result) == 4
 
 
 class TestCSimpleDirectoryClean:
@@ -469,15 +529,24 @@ class TestCSimpleFormattedString:
 
     def test_input_types_structure(self):
         it = self.NODE.INPUT_TYPES()
-        # `format` is the single required widget (multi-line STRING)...
-        fmt = it["required"]["format"]
+        required = it["required"]
+        # `format` is a required widget (multi-line STRING)...
+        fmt = required["format"]
         assert fmt[0] == "STRING"
         # ...default is a date template, and the widget is multi-line.
         assert fmt[1]["default"] == "{date:%Y-%m-%d}"
         assert fmt[1].get("multiline") is True
-        # ...while `a` is an OPTIONAL wildcard slot so it can be left unwired
-        # without breaking ComfyUI's graphToPrompt type resolution.
-        assert it["optional"]["a"][0] == "*"
+        # `input_count` decides how many lettered slots take part; it can never
+        # exceed the number of letters declared.
+        count = required["input_count"]
+        assert count[0] == "INT"
+        assert count[1]["default"] == 1
+        assert count[1]["min"] == 0
+        assert count[1]["max"] == 26
+        # ...while the letters are OPTIONAL wildcard slots so they can be left
+        # unwired without breaking ComfyUI's graphToPrompt type resolution.
+        assert list(it["optional"]) == list("abcdefghijklmnopqrstuvwxyz")
+        assert all(spec == ("*", {}) for spec in it["optional"].values())
 
     # -- behaviour: plain substitution -------------------------------------
     @pytest.mark.parametrize(
@@ -490,12 +559,12 @@ class TestCSimpleFormattedString:
         ],
     )
     def test_plain_substitution(self, a, template, expected):
-        (result,) = self.NODE().format_string(template, a)
+        (result,) = self.NODE().format_string(template, 1, a=a)
         assert result == expected
 
     def test_default_template_uses_brace_a(self):
         # the widget default just inserts a verbatim
-        (result,) = self.NODE().format_string("{a}", 7)
+        (result,) = self.NODE().format_string("{a}", 1, a=7)
         assert result == "7"
 
     # -- behaviour: numeric format specs -----------------------------------
@@ -509,27 +578,27 @@ class TestCSimpleFormattedString:
         ],
     )
     def test_numeric_format_specs(self, a, template, expected):
-        (result,) = self.NODE().format_string(template, a)
+        (result,) = self.NODE().format_string(template, 1, a=a)
         assert result == expected
 
     def test_embedding_in_larger_string(self):
-        (result,) = self.NODE().format_string("prefix_{a}_suffix", "cat")
+        (result,) = self.NODE().format_string("prefix_{a}_suffix", 1, a="cat")
         assert result == "prefix_cat_suffix"
 
     # -- behaviour: literal braces & escapes -------------------------------
     def test_escaped_braces_are_literal(self):
-        (result,) = self.NODE().format_string("{{not a field}} {a}", 1)
+        (result,) = self.NODE().format_string("{{not a field}} {a}", 1, a=1)
         assert result == "{not a field} 1"
 
     def test_template_without_field_is_unchanged(self):
-        (result,) = self.NODE().format_string("no field here", 1)
+        (result,) = self.NODE().format_string("no field here", 1, a=1)
         assert result == "no field here"
 
     # -- behaviour: error robustness (never raise) -------------------------
     @pytest.mark.parametrize(
         "a, template",
         [
-            # references a field other than the single allowed `a`
+            # references a letter that is not wired
             (1, "{b}"),
             # stray single brace -> ValueError
             (1, "{a"),
@@ -541,7 +610,7 @@ class TestCSimpleFormattedString:
         ],
     )
     def test_bad_template_returns_template_unchanged(self, a, template):
-        (result,) = self.NODE().format_string(template, a)
+        (result,) = self.NODE().format_string(template, 1, a=a)
         assert result == template
 
     def test_format_never_raises(self):
@@ -555,42 +624,84 @@ class TestCSimpleFormattedString:
             (object(), "{a}"),
         ]
         for a, template in cases:
-            (result,) = node.format_string(template, a)
+            (result,) = node.format_string(template, 1, a=a)
             assert isinstance(result, str)
 
     # -- behaviour: helper seam --------------------------------------------
     def test_format_helper_direct(self):
         node = self.NODE()
-        assert node._format(5, "{a:05d}") == "00005"
+        assert node._format("{a:05d}", 1, {"a": 5}) == "00005"
         # bad template -> template unchanged
-        assert node._format(1, "{b}") == "{b}"
+        assert node._format("{b}", 1, {"a": 1}) == "{b}"
 
     def test_format_returns_tuple(self):
-        result = self.NODE().format_string("{a}", 1)
+        result = self.NODE().format_string("{a}", 1, a=1)
         assert isinstance(result, tuple)
         assert len(result) == 1
+
+    # -- behaviour: input_count & several letters --------------------------
+    def test_several_letters_substituted(self):
+        node = self.NODE()
+        result = node._format("{a}-{b}-{c}", 3, {"a": 1, "b": "x", "c": 2.5}, now=self.NOW)
+        assert result == "1-x-2.5"
+
+    def test_letter_beyond_input_count_is_ignored(self):
+        node = self.NODE()
+        # `b` arrives wired but input_count = 1 -> not supplied to str.format,
+        # so the unknown field makes the template come back unchanged.
+        assert node._format("{b}", 1, {"a": 1, "b": 2}) == "{b}"
+        assert node._format("{b}", 2, {"a": 1, "b": 2}) == "2"
+
+    def test_enabled_but_unwired_letters_skip_strformat(self):
+        node = self.NODE()
+        # input_count = 2 with nothing wired -> str.format is skipped entirely
+        assert node._format("{a}_{b}", 2, {}, now=self.NOW) == "{a}_{b}"
+
+    def test_partially_wired_letters(self):
+        node = self.NODE()
+        # a wired, b unwired: {b} still raises -> original template returned
+        assert node._format("{a}{b}", 2, {"a": 7}) == "{a}{b}"
+        assert node._format("{a}", 2, {"a": 7}) == "7"
+
+    def test_enabled_values_follow_the_alphabet(self):
+        node = self.NODE()
+        values = {name: i for i, name in enumerate("abcdefghijklmnopqrstuvwxyz")}
+        assert node._enabled_values(3, values) == {"a": 0, "b": 1, "c": 2}
+        assert node._enabled_values(0, values) == {}
+        assert node._enabled_values(26, values) == values
+
+    def test_enabled_values_drop_unwired_letters(self):
+        node = self.NODE()
+        assert node._enabled_values(3, {"b": 2}) == {"b": 2}
+
+    def test_input_count_is_clamped(self):
+        node = self.NODE()
+        assert node._enabled_values(99, {"a": 1, "z": 26}) == {"a": 1, "z": 26}
+        assert node._enabled_values(-3, {"a": 1}) == {}
+        assert node._enabled_values("x", {"a": 1}) == {}
+        assert node._enabled_values(None, {"a": 1}) == {}
 
     # -- behaviour: optional `a` (unwired defaults to None) ----------------
     def test_a_unwired_date_only_template(self):
         # the most common unwired case: a date-only template, no `a` connection
         node = self.NODE()
-        assert node._format(None, "{date:%Y}", now=self.NOW) == "2026"
+        assert node._format("{date:%Y}", 1, {}, now=self.NOW) == "2026"
 
     def test_a_unwired_no_strformat_None_leak(self):
         # with a unwired, str.format is SKIPPED entirely -> a pure {a} template
         # is returned verbatim (no "None" leak).
         node = self.NODE()
-        assert node._format(None, "{a}", now=self.NOW) == "{a}"
+        assert node._format("{a}", 1, {}, now=self.NOW) == "{a}"
 
     def test_a_unwired_no_placeholder_returns_template_verbatim(self):
         # a literal template with no placeholders and no `a` -> returned as-is
         node = self.NODE()
-        assert node._format(None, "just plain text", now=self.NOW) == "just plain text"
+        assert node._format("just plain text", 1, {}, now=self.NOW) == "just plain text"
 
     def test_a_unwired_date_and_literal_mix(self):
         # date expands, surrounding literal text preserved, no str.format step
         node = self.NODE()
-        assert node._format(None, "img_{date:%Y%m%d}.png", now=self.NOW) == "img_20260621.png"
+        assert node._format("img_{date:%Y%m%d}.png", 1, {}, now=self.NOW) == "img_20260621.png"
 
     # -- behaviour: date / strftime placeholders ---------------------------
     # date substitution is time-dependent, so we inject a fixed `now` via the
@@ -598,7 +709,8 @@ class TestCSimpleFormattedString:
     NOW = datetime(2026, 6, 21, 14, 30, 45)
 
     def test_date_strftime_spec(self):
-        (result,) = self.NODE().format_string("{date:%Y-%m-%d}")
+        # default input_count with nothing wired: only the date is substituted
+        (result,) = self.NODE().format_string("{date:%Y-%m-%d}", 1)
         # no injection here — just confirm it produces today's date string and
         # contains the expected separators. Full determinism is covered below.
         assert len(result) == 10
@@ -606,46 +718,46 @@ class TestCSimpleFormattedString:
 
     def test_date_strftime_spec_deterministic(self):
         node = self.NODE()
-        assert node._format(0, "{date:%Y-%m-%d}", now=self.NOW) == "2026-06-21"
-        assert node._format(0, "{date:%H:%M:%S}", now=self.NOW) == "14:30:45"
-        assert node._format(0, "{date:%Y%m%d_%H%M%S}", now=self.NOW) == "20260621_143045"
+        assert node._format("{date:%Y-%m-%d}", 1, {"a": 0}, now=self.NOW) == "2026-06-21"
+        assert node._format("{date:%H:%M:%S}", 1, {"a": 0}, now=self.NOW) == "14:30:45"
+        assert node._format("{date:%Y%m%d_%H%M%S}", 1, {"a": 0}, now=self.NOW) == "20260621_143045"
 
     def test_date_bare_uses_default_format(self):
         node = self.NODE()
         # bare {date} -> DEFAULT_DATE_FORMAT ("%Y-%m-%d")
-        assert node._format(0, "{date}", now=self.NOW) == "2026-06-21"
+        assert node._format("{date}", 1, {"a": 0}, now=self.NOW) == "2026-06-21"
 
     def test_date_empty_spec_treated_as_bare(self):
         node = self.NODE()
         # {date:} (colon, empty spec) collapses to the bare default too
-        assert node._format(0, "{date:}", now=self.NOW) == "2026-06-21"
+        assert node._format("{date:}", 1, {"a": 0}, now=self.NOW) == "2026-06-21"
 
     def test_date_and_a_combined(self):
         node = self.NODE()
-        result = node._format(42, "run_{date:%Y%m%d}_{a:03d}.png", now=self.NOW)
+        result = node._format("run_{date:%Y%m%d}_{a:03d}.png", 1, {"a": 42}, now=self.NOW)
         assert result == "run_20260621_042.png"
 
     def test_date_preserves_surrounding_text(self):
         node = self.NODE()
-        result = node._format(0, "before {date:%Y} after", now=self.NOW)
+        result = node._format("before {date:%Y} after", 1, {"a": 0}, now=self.NOW)
         assert result == "before 2026 after"
 
     def test_date_multiple_placeholders(self):
         node = self.NODE()
-        result = node._format(0, "{date:%Y}-{date:%m}-{date:%d}", now=self.NOW)
+        result = node._format("{date:%Y}-{date:%m}-{date:%d}", 1, {"a": 0}, now=self.NOW)
         assert result == "2026-06-21"
 
     def test_date_does_not_clash_with_a_strformat(self):
         # {date:...} uses strftime, {a:...} uses str.format — the two must not
         # interfere with each other in the same template.
         node = self.NODE()
-        result = node._format(3.14159, "{a:.2f} @ {date:%Y}", now=self.NOW)
+        result = node._format("{a:.2f} @ {date:%Y}", 1, {"a": 3.14159}, now=self.NOW)
         assert result == "3.14 @ 2026"
 
     def test_date_escaped_braces_stay_literal(self):
         # {{date:%Y}} is a str.format escape -> literal braces, NOT a date field
         node = self.NODE()
-        result = node._format(0, "{{date:%Y}}", now=self.NOW)
+        result = node._format("{{date:%Y}}", 1, {"a": 0}, now=self.NOW)
         assert result == "{date:%Y}"
 
     def test_date_unknown_field_after_expansion_returns_template(self):
@@ -653,7 +765,7 @@ class TestCSimpleFormattedString:
         # template is returned unchanged (after date expansion the {b} still
         # raises, so the original template is returned per the never-raise rule).
         node = self.NODE()
-        result = node._format(0, "{date:%Y} {b}", now=self.NOW)
+        result = node._format("{date:%Y} {b}", 1, {"a": 0}, now=self.NOW)
         assert result == "{date:%Y} {b}"
 
     def test_date_bad_strftime_returns_template_unchanged(self):
@@ -670,7 +782,7 @@ class TestCSimpleFormattedString:
                 raise ValueError("simulated strftime failure")
 
         node = self.NODE()
-        result = node._format(7, "{date:%Y-%m-%d} {a}", now=FailingClock())
+        result = node._format("{date:%Y-%m-%d} {a}", 1, {"a": 7}, now=FailingClock())
         assert result == "{date:%Y-%m-%d} {a}"
 
 

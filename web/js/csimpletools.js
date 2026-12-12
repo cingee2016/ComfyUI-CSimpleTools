@@ -8,6 +8,12 @@
  * for freshly-created nodes.
  *
  * SetNode/GetNode have been moved to the feature/getset_dev_0.1 branch.
+ *
+ * CSimpleFormattedString — keep its lettered inputs (a, b, c, ...) in step
+ * with the `input_count` widget. The backend declares all 26 letters; here
+ * the node only carries the first `input_count` of them, so slots are
+ * added/removed rather than hidden (the canvas does not honour a `hidden`
+ * flag on slots). Same hook-independent sweep as a safety net.
  */
 import { app } from "/scripts/app.js";
 
@@ -185,6 +191,78 @@ app.registerExtension({
     setTimeout(attachAllPassthrough, 128);
     setTimeout(attachAllPassthrough, 512);
     setInterval(attachAllPassthrough, 500);
+  },
+});
+
+// ===========================================================================
+// CSimpleFormattedString — lettered inputs a..z follow the `input_count` widget
+// ===========================================================================
+
+const FORMATTED_STRING_NODE = "CSimpleFormattedString";
+const FORMATTED_STRING_COUNT_WIDGET = "input_count";
+const FORMATTED_STRING_INPUT_NAMES = "abcdefghijklmnopqrstuvwxyz".split("");
+
+/** Add/remove the lettered slots so exactly `input_count` of them remain. */
+function syncInputCount(node) {
+  if (!node || !node.inputs) return;
+  const widget = findWidget(node, FORMATTED_STRING_COUNT_WIDGET);
+  if (!widget) return;
+  const max = FORMATTED_STRING_INPUT_NAMES.length;
+  const count = Math.max(0, Math.min(max, Number(widget.value) || 0));
+  // Removing a slot also drops its link, so a letter beyond `input_count` can
+  // never reach the backend still wired.
+  for (let i = node.inputs.length - 1; i >= 0; i--) {
+    const input = node.inputs[i];
+    if (input && FORMATTED_STRING_INPUT_NAMES.indexOf(input.name) >= count) {
+      node.removeInput(i);
+    }
+  }
+  // Lettered slots always sit at the tail of `inputs`, so appending keeps them
+  // in letter order.
+  for (let i = 0; i < count; i++) {
+    const name = FORMATTED_STRING_INPUT_NAMES[i];
+    if (!node.inputs.some((input) => input && input.name === name)) {
+      node.addInput(name, "*");
+    }
+  }
+}
+
+function attachInputCount(node) {
+  if (!node) return;
+  syncInputCount(node);
+  const widget = findWidget(node, FORMATTED_STRING_COUNT_WIDGET);
+  // The widget may not exist yet on the first call; the sweep below retries.
+  if (!widget || widget.__csimpleInputCountHooked) return;
+  widget.__csimpleInputCountHooked = true;
+  const original = widget.callback;
+  widget.callback = function (...args) {
+    const r = original ? original.apply(this, args) : undefined;
+    syncInputCount(node);
+    return r;
+  };
+}
+
+function attachAllInputCount() {
+  const graph = getGraph();
+  if (!graph || !graph._nodes) return;
+  for (const node of graph._nodes) {
+    if (node && node.type === FORMATTED_STRING_NODE) attachInputCount(node);
+  }
+}
+
+app.registerExtension({
+  name: EXTENSION_ID + ".formatted_string",
+  async nodeCreated(node) {
+    if (node && node.type === FORMATTED_STRING_NODE) attachInputCount(node);
+  },
+  async loadedGraphNode(node) {
+    if (node && node.type === FORMATTED_STRING_NODE) attachInputCount(node);
+  },
+  async setup() {
+    setTimeout(attachAllInputCount, 0);
+    setTimeout(attachAllInputCount, 128);
+    setTimeout(attachAllInputCount, 512);
+    setInterval(attachAllInputCount, 500);
   },
 });
 

@@ -106,6 +106,16 @@ class CSimpleImageListPack:
 
 
 class CSimpleImageListUnpack:
+    """Pick one item out of an image list and emit its contents as a new image list.
+
+    ``unpack`` is the 0-based index of the item to pick. The picked item is
+    returned under ``OUTPUT_IS_LIST``, so its *elements* become the entries of
+    the output list. Fed by :class:`CSimpleImageListPack` — whose items are
+    themselves image lists — this selects the ``unpack``-th group. When
+    ``unpack`` is negative or not below the list size nothing is picked and the
+    output is an empty image list; the node never raises on a bad index.
+    """
+
     CATEGORY = "csimpletools/image"
     RETURN_TYPES = (IMAGE,)
     RETURN_NAMES = ("images",)
@@ -122,10 +132,17 @@ class CSimpleImageListUnpack:
             },
         }
 
-    def _relist(self, images, unpack):
-        size = len(images)
-        if unpack[0] < size:  # noqa: ANN001, ANN202 - pure seam for testing
-            return images[unpack[0]]  # noqa: ANN001, ANN202 - pure seam for testing
+    def _relist(self, images, unpack):  # noqa: ANN001, ANN202 - pure seam for testing
+        """Return ``images[unpack]``, or ``[]`` when the index is out of range.
+
+        In ComfyUI every input of this node arrives wrapped in a 1-element
+        list (``INPUT_IS_LIST``), so the index is unwrapped from such a list
+        first; a plain number is accepted too. Negative indices are rejected
+        instead of being read as Python's wrap-around indexing.
+        """
+        index = unpack[0] if isinstance(unpack, (list, tuple)) else unpack
+        if 0 <= index < len(images):
+            return images[index]
         return []
 
     def relist(self, images, unpack):  # noqa: ANN001, ANN202
@@ -179,43 +196,19 @@ class CSimpleImageListSave:
         return float("NaN")
 
     def _normalise_images(self, images):
-        """Return a flat list of single-image tensors ``[1,H,W,C]``.
+        """Return a flat list of single-image tensors ``[H,W,C]``.
 
         With ``INPUT_IS_LIST`` set, ``images`` arrives as a Python list where
-        each item may itself be a batched tensor ``[B,H,W,C]``. We split each
-        batch into its individual images so every frame is saved separately.
-        Non-tensor items are skipped.
+        each item may itself be a batched tensor ``[B,H,W,C]``. Every batch is
+        split into its individual images (:func:`_split_frames`) so each frame
+        is saved separately. Non-tensor items are skipped.
         """
-        try:
-            import torch  # local import keeps the module import-side-effect free
-        except ImportError:
-            torch = None  # type: ignore[assignment]
-
-        frames = []
         if not isinstance(images, (list, tuple)):
             images = [images]
+        frames = []
         for item in images:
-            if torch is not None and isinstance(item, torch.Tensor):
-                if item.ndim == 4 and item.shape[0] > 0:
-                    for i in range(item.shape[0]):
-                        frames.append(item[i])
-                elif item.ndim == 3:
-                    frames.append(item)
+            frames.extend(_split_frames(item))
         return frames
-
-    def _tensor_to_pil(self, tensor):  # noqa: ANN001, ANN202 - pure seam
-        """Convert a single ``[H,W,C]`` float tensor (range [0,1]) to a PIL image."""
-        import numpy as np
-        from PIL import Image as PILImage
-
-        arr = tensor.detach().cpu().float().clamp(0, 1).numpy()
-        arr = (arr * 255.0).round().astype(np.uint8)
-        # PIL expects [H, W, C]
-        if arr.ndim == 3 and arr.shape[-1] == 1:
-            arr = arr.squeeze(-1)
-        # 不指定 mode，由 Pillow 按通道数推断（L / RGB / RGBA）；
-        # 写死 RGB 会把 4 通道图按字节错位解码。
-        return PILImage.fromarray(arr)
 
     def _clean_files(self, directory):  # noqa: ANN001, ANN202 - pure seam
         """Delete every regular file directly inside ``directory``.
@@ -294,15 +287,8 @@ class CSimpleImageListSave:
             prefix = self._name_part_for(filename_prefix, item_index)
             suffix = self._name_part_for(filename_suffix, item_index)
             for tensor in self._normalise_images(item):
-                idx += 1
-                pil = self._tensor_to_pil(tensor)
-                filename = _build_filename(prefix, idx, suffix, index_width=4)
-                filepath = os.path.join(directory, filename)
-                while os.path.exists(filepath):
-                    idx += 1
-                    filename = _build_filename(prefix, idx, suffix, index_width=4)
-                    filepath = os.path.join(directory, filename)
-                pil.save(filepath)
+                filepath, idx = _next_unique_path(directory, prefix, suffix, start_index=idx + 1)
+                _tensor_to_pil(tensor).save(filepath)
                 saved += 1
         logger.info(f"Saved {saved} images to {directory}")
         return saved
@@ -311,13 +297,7 @@ class CSimpleImageListSave:
         return (self._save(images, directory, filename_prefix, filename_suffix, clean_before_save),)
 
 
-# Image file extensions loaded by :class:`CSimpleImageListLoad`.
-# Kept lowercased and as a tuple for endswith() checks.
-# LOADABLE_IMAGE_EXTENSIONS = (".png", ".jpg", ".jpeg", ".webp", ".bmp", ".gif")
-LOADABLE_IMAGE_EXTENSIONS = (".jpg", ".jpeg", ".png", ".webp")
-
-
-def _build_filename(prefix, index, suffix, extension="png", index_width=5):
+def _build_filename(prefix, index, suffix, extension="png", index_width=4):
     """Build a save filename from parts.
 
     Yields ``{prefix}_{index:0Nd}_{suffix}.{ext}``; when ``suffix`` is empty the
@@ -330,15 +310,58 @@ def _build_filename(prefix, index, suffix, extension="png", index_width=5):
     return f"{core}.{extension}"
 
 
-def _unwrap(value):
-    """Return a scalar input as-is, unwrapping a 1-element list/tuple.
+def _split_frames(tensor):  # noqa: ANN001, ANN202 - pure seam
+    """Split one image tensor into a list of single-image ``[H,W,C]`` tensors.
 
-    ``INPUT_IS_LIST`` makes ComfyUI pass EVERY input as a list; scalar inputs
-    (directory/prefix/suffix/clean flag) must be unwrapped before use.
+    A batched ``[B,H,W,C]`` tensor yields one frame per batch entry; a single
+    ``[H,W,C]`` tensor is returned as a one-element list. Non-tensor input, an
+    empty batch, or any other shape yields ``[]``. Shared by both save nodes.
     """
-    if isinstance(value, (list, tuple)):
-        return value[0] if len(value) > 0 else ""
-    return value
+    try:
+        import torch  # local import keeps the module import-side-effect free
+    except ImportError:
+        return []
+
+    if not isinstance(tensor, torch.Tensor):
+        return []
+    if tensor.ndim == 4 and tensor.shape[0] > 0:
+        return [tensor[i] for i in range(tensor.shape[0])]
+    if tensor.ndim == 3:
+        return [tensor]
+    return []
+
+
+def _tensor_to_pil(tensor):  # noqa: ANN001, ANN202 - pure seam
+    """Convert a single ``[H,W,C]`` float tensor (range [0,1]) to a PIL image."""
+    import numpy as np
+    from PIL import Image as PILImage
+
+    arr = tensor.detach().cpu().float().clamp(0, 1).numpy()
+    arr = (arr * 255.0).round().astype(np.uint8)
+    # PIL expects [H, W, C]
+    if arr.ndim == 3 and arr.shape[-1] == 1:
+        arr = arr.squeeze(-1)
+    # 不指定 mode，由 Pillow 按通道数推断（L / RGB / RGBA）；
+    # 写死 RGB 会把 4 通道图按字节错位解码。
+    return PILImage.fromarray(arr)
+
+
+def _next_unique_path(directory, prefix, suffix, start_index=1):  # noqa: ANN001, ANN202 - pure seam
+    """Return the first ``{prefix}_{index:04d}[_{suffix}].png`` path in
+    ``directory`` that does not already exist, scanning from ``start_index``
+    upward.
+
+    Returns ``(path, index)``. Existing files are never overwritten; a free
+    name below the highest existing index is reused (the scan starts at
+    ``start_index``, not after the last file). Shared by both save nodes so
+    the naming stays consistent.
+    """
+    index = start_index
+    while True:
+        candidate = os.path.join(directory, _build_filename(prefix, index, suffix))
+        if not os.path.exists(candidate):
+            return candidate, index
+        index += 1
 
 
 class CSimpleImageListLoadOnce:
@@ -353,12 +376,14 @@ class CSimpleImageListLoadOnce:
       directory the files are emitted alphabetically before descending.
 
     Output is an image list (via ``OUTPUT_IS_LIST``), so downstream list-aware
-    nodes (e.g. :class:`CSimpleImageListSize`, :class:`CSimpleImageListLoadOnce`)
+    nodes (e.g. :class:`CSimpleImageListSize`, :class:`CSimpleImageListSave`)
     see one entry per image.
 
-    ``IS_CHANGED`` returns ``NaN`` so the directory contents are re-scanned on
-    every run (the filesystem may change between runs even if the path string
-    is unchanged).
+    This node defines no ``IS_CHANGED``, so ComfyUI caches its output by its
+    inputs: re-running with the same ``directory`` / ``include_subdirectories``
+    / ``start`` / ``batch`` reuses the previously loaded list instead of
+    re-scanning the directory. Use :class:`CSimpleImageListLoad` to pick up
+    files added or removed since the last run.
     """
 
     CATEGORY = "csimpletools/image"
@@ -531,8 +556,8 @@ class CSimpleImageSave:
     * ``filename_prefix`` — file-name prefix (default ``"image"``).
     * ``filename_suffix`` — file-name suffix (default ``""``).
 
-    Files are written as ``{prefix}_{index:05d}_{suffix}.png``; when ``suffix``
-    is empty the trailing ``_`` is dropped, giving ``{prefix}_{index:05d}.png``.
+    Files are written as ``{prefix}_{index:04d}_{suffix}.png``; when ``suffix``
+    is empty the trailing ``_`` is dropped, giving ``{prefix}_{index:04d}.png``.
     The index starts at 1 and is incremented until a name is found that does NOT
     already exist in the directory — so existing files are never overwritten.
     Each frame in a batch gets its own unique index. The image is returned
@@ -564,50 +589,6 @@ class CSimpleImageSave:
     def IS_CHANGED(cls, image, directory, filename_prefix, filename_suffix):  # noqa: ANN001, ANN206
         return float("NaN")
 
-    def _tensor_to_pil(self, tensor):  # noqa: ANN001, ANN202 - pure seam
-        """Convert a single ``[H,W,C]`` float tensor (range [0,1]) to a PIL image."""
-        import numpy as np
-        from PIL import Image as PILImage
-
-        arr = tensor.detach().cpu().float().clamp(0, 1).numpy()
-        arr = (arr * 255.0).round().astype(np.uint8)
-        if arr.ndim == 3 and arr.shape[-1] == 1:
-            arr = arr.squeeze(-1)
-        # 不指定 mode，由 Pillow 按通道数推断（L / RGB / RGBA）；
-        # 写死 RGB 会把 4 通道图按字节错位解码。
-        return PILImage.fromarray(arr)
-
-    def _normalise_frames(self, image):  # noqa: ANN001, ANN202 - pure seam
-        """Split a ``[B,H,W,C]`` batch (or single ``[H,W,C]``) into a list of
-        single-image tensors. Non-tensor input yields an empty list."""
-        try:
-            import torch
-        except ImportError:
-            return []
-
-        if not isinstance(image, torch.Tensor):
-            return []
-        if image.ndim == 4 and image.shape[0] > 0:
-            return [image[i] for i in range(image.shape[0])]
-        if image.ndim == 3:
-            return [image]
-        return []
-
-    def _next_unique_path(self, directory, prefix, suffix, start_index=1):  # noqa: ANN001, ANN202
-        """Return the first ``{prefix}_{index:05d}[_{suffix}].png`` path in
-        ``directory`` that does not already exist, scanning from ``start_index``
-        upward.
-
-        Index width is fixed at 5 (ComfyUI SaveImage convention). Gaps are not
-        filled — we only ever append, never overwrite.
-        """
-        index = start_index
-        while True:
-            candidate = os.path.join(directory, _build_filename(prefix, index, suffix))
-            if not os.path.exists(candidate):
-                return candidate, index
-            index += 1
-
     def _save(self, image, directory, filename_prefix, filename_suffix):  # noqa: ANN001, ANN202
         """Save each frame to ``directory`` with a non-colliding index.
 
@@ -620,14 +601,14 @@ class CSimpleImageSave:
                 os.makedirs(directory, exist_ok=True)
             except OSError:
                 return image
-            frames = self._normalise_frames(image)
+            frames = _split_frames(image)
             try:
                 from PIL import Image as PILImage  # noqa: F401  (guards availability)
             except ImportError:
                 return image
             for frame in frames:
-                pil = self._tensor_to_pil(frame)
-                path, _index = self._next_unique_path(directory, filename_prefix, filename_suffix)
+                pil = _tensor_to_pil(frame)
+                path, _index = _next_unique_path(directory, filename_prefix, filename_suffix)
                 try:
                     pil.save(path)
                     logger.info(f"Saved image to {path}")

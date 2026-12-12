@@ -217,6 +217,30 @@ class TestCSimpleImageListSave:
         loaded.load()
         assert loaded.size == (2, 2)
 
+    def test_save_rgba_image_keeps_alpha(self, tmp_path):
+        from PIL import Image as PILImage
+
+        # 两个像素的 alpha 不同，写死 RGB 模式会按字节错位解码
+        rgba = torch.zeros(1, 1, 2, 4, dtype=torch.float32)
+        rgba[0, 0, 0] = torch.tensor([1.0, 0.0, 0.0, 1.0])
+        rgba[0, 0, 1] = torch.tensor([0.0, 1.0, 0.0, 0.5])
+        (count,) = self.NODE().save([rgba], str(tmp_path), "img", "", False)
+        assert count == 1
+        loaded = PILImage.open(tmp_path / "img_0001.png")
+        assert loaded.mode == "RGBA"
+        assert loaded.getpixel((0, 0)) == (255, 0, 0, 255)
+        assert loaded.getpixel((1, 0)) == (0, 255, 0, 128)
+
+    def test_save_grayscale_image_keeps_single_channel(self, tmp_path):
+        from PIL import Image as PILImage
+
+        gray = torch.full((1, 2, 2, 1), 0.5, dtype=torch.float32)
+        (count,) = self.NODE().save([gray], str(tmp_path), "img", "", False)
+        assert count == 1
+        loaded = PILImage.open(tmp_path / "img_0001.png")
+        assert loaded.mode == "L"
+        assert loaded.getpixel((0, 0)) == 128
+
     def test_save_index_starts_at_one_and_is_zero_padded(self, tmp_path):
         (count,) = self.NODE().save([self._img()], str(tmp_path), "p", "", False)
         assert count == 1
@@ -551,6 +575,28 @@ class TestCSimpleImageSave:
         (result,) = self.NODE().save(image, str(tmp_path), "img", "")
         assert result is image
         assert result.shape == (3, 4, 4, 3)
+
+    def test_save_rgba_image_keeps_alpha(self, tmp_path):
+        from PIL import Image as PILImage
+
+        # 两个像素的 alpha 不同，写死 RGB 模式会按字节错位解码
+        rgba = torch.zeros(1, 1, 2, 4, dtype=torch.float32)
+        rgba[0, 0, 0] = torch.tensor([1.0, 0.0, 0.0, 1.0])
+        rgba[0, 0, 1] = torch.tensor([0.0, 1.0, 0.0, 0.5])
+        self.NODE().save(rgba, str(tmp_path), "img", "")
+        loaded = PILImage.open(tmp_path / "img_00001.png")
+        assert loaded.mode == "RGBA"
+        assert loaded.getpixel((0, 0)) == (255, 0, 0, 255)
+        assert loaded.getpixel((1, 0)) == (0, 255, 0, 128)
+
+    def test_save_grayscale_image_keeps_single_channel(self, tmp_path):
+        from PIL import Image as PILImage
+
+        gray = torch.full((1, 2, 2, 1), 0.5, dtype=torch.float32)
+        self.NODE().save(gray, str(tmp_path), "img", "")
+        loaded = PILImage.open(tmp_path / "img_00001.png")
+        assert loaded.mode == "L"
+        assert loaded.getpixel((0, 0)) == 128
 
     # -- behaviour: conflict-incrementing index (no overwrite) -------------
     def test_save_starts_at_index_1(self, tmp_path):

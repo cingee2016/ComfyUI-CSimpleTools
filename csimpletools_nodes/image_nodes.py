@@ -211,11 +211,11 @@ class CSimpleImageListSave:
         arr = tensor.detach().cpu().float().clamp(0, 1).numpy()
         arr = (arr * 255.0).round().astype(np.uint8)
         # PIL expects [H, W, C]
-        channels = arr.shape[-1] if arr.ndim == 3 else 1
-        if channels == 1:
+        if arr.ndim == 3 and arr.shape[-1] == 1:
             arr = arr.squeeze(-1)
-            return PILImage.fromarray(arr, mode="L")
-        return PILImage.fromarray(arr, mode="RGB")
+        # 不指定 mode，由 Pillow 按通道数推断（L / RGB / RGBA）；
+        # 写死 RGB 会把 4 通道图按字节错位解码。
+        return PILImage.fromarray(arr)
 
     def _clean_files(self, directory):  # noqa: ANN001, ANN202 - pure seam
         """Delete every regular file directly inside ``directory``.
@@ -556,8 +556,9 @@ class CSimpleImageSave:
         arr = (arr * 255.0).round().astype(np.uint8)
         if arr.ndim == 3 and arr.shape[-1] == 1:
             arr = arr.squeeze(-1)
-            return PILImage.fromarray(arr, mode="L")
-        return PILImage.fromarray(arr, mode="RGB")
+        # 不指定 mode，由 Pillow 按通道数推断（L / RGB / RGBA）；
+        # 写死 RGB 会把 4 通道图按字节错位解码。
+        return PILImage.fromarray(arr)
 
     def _normalise_frames(self, image):  # noqa: ANN001, ANN202 - pure seam
         """Split a ``[B,H,W,C]`` batch (or single ``[H,W,C]``) into a list of

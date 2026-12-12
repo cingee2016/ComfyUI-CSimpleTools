@@ -246,11 +246,25 @@ class CSimpleImageListSave:
             return value[0] if len(value) > 0 else ""
         return value
 
+    def _name_part_for(self, name_part, item_index):
+        """返回 ``images`` 第 ``item_index`` 项对应的文件名前缀或后缀。
+
+        ``INPUT_IS_LIST`` 下，多个 STRING 输出接到 ``filename_prefix`` /
+        ``filename_suffix`` 时它是一个列表，此时第 i 项图片使用列表里第 i 个
+        字符串。只有一个元素或不是列表时，所有图片共用同一个值。列表比图片短时，
+        多出的图片使用空字符串。
+        """
+        if not isinstance(name_part, (list, tuple)) or len(name_part) <= 1:
+            return self._unwrap(name_part)
+        return name_part[item_index] if item_index < len(name_part) else ""
+
     def _save(self, images, directory, filename_prefix, filename_suffix, clean_before_save):  # noqa: ANN001, ANN202
         """Save images to ``directory`` and return the count written.
 
         ``images`` is kept as a list (the whole point of ``INPUT_IS_LIST``); the
-        scalar inputs are unwrapped from their list wrapping first. Creates
+        scalar inputs are unwrapped from their list wrapping first, except
+        ``filename_prefix`` / ``filename_suffix`` which may carry one value per
+        image (see :meth:`_name_part_for`). Creates
         ``directory`` if missing. When ``clean_before_save`` is truthy, clears
         existing files in it first (non-recursively). Returns ``0`` (never
         raises) when the directory is empty, the image list is empty, or PIL is
@@ -262,31 +276,34 @@ class CSimpleImageListSave:
         overwritten.
         """
         directory = self._unwrap(directory)
-        filename_prefix = self._unwrap(filename_prefix)
-        filename_suffix = self._unwrap(filename_suffix)
         clean_before_save = self._unwrap(clean_before_save)
         if not directory:
             return 0
         os.makedirs(directory, exist_ok=True)
         if clean_before_save:
             self._clean_files(directory)
-        frames = self._normalise_images(images)
         saved = 0
         try:
             from PIL import Image as PILImage  # noqa: F401  (guards availability)
         except ImportError:
             return 0
 
-        for idx, tensor in enumerate(frames, start=1):
-            pil = self._tensor_to_pil(tensor)
-            filename = _build_filename(filename_prefix, idx, filename_suffix, index_width=4)
-            filepath = os.path.join(directory, filename)
-            while os.path.exists(filepath):
+        items = images if isinstance(images, (list, tuple)) else [images]
+        idx = 0
+        for item_index, item in enumerate(items):
+            prefix = self._name_part_for(filename_prefix, item_index)
+            suffix = self._name_part_for(filename_suffix, item_index)
+            for tensor in self._normalise_images(item):
                 idx += 1
-                filename = _build_filename(filename_prefix, idx, filename_suffix, index_width=4)
+                pil = self._tensor_to_pil(tensor)
+                filename = _build_filename(prefix, idx, suffix, index_width=4)
                 filepath = os.path.join(directory, filename)
-            pil.save(filepath)
-            saved += 1
+                while os.path.exists(filepath):
+                    idx += 1
+                    filename = _build_filename(prefix, idx, suffix, index_width=4)
+                    filepath = os.path.join(directory, filename)
+                pil.save(filepath)
+                saved += 1
         logger.info(f"Saved {saved} images to {directory}")
         return saved
 

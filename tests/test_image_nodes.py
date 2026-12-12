@@ -241,6 +241,45 @@ class TestCSimpleImageListSave:
         assert loaded.mode == "L"
         assert loaded.getpixel((0, 0)) == 128
 
+    def test_save_suffix_list_matches_each_image(self, tmp_path):
+        # 多个 STRING 输出接到 filename_suffix 时它是一个列表：第 i 张图用第 i 个后缀
+        images = [self._img(), self._img(), self._img()]
+        (count,) = self.NODE().save(images, str(tmp_path), "x", ["a", "b", "c"], False)
+        assert count == 3
+        assert self._list_pngs(tmp_path) == ["x_0001_a.png", "x_0002_b.png", "x_0003_c.png"]
+
+    def test_save_single_suffix_list_applies_to_all_images(self, tmp_path):
+        # 只有一个元素时所有图片共用，与原来一致
+        (count,) = self.NODE().save([self._img(), self._img()], str(tmp_path), "x", ["final"], False)
+        assert count == 2
+        assert self._list_pngs(tmp_path) == ["x_0001_final.png", "x_0002_final.png"]
+
+    def test_save_suffix_list_shorter_than_images_uses_empty_suffix(self, tmp_path):
+        images = [self._img(), self._img(), self._img()]
+        (count,) = self.NODE().save(images, str(tmp_path), "x", ["a", "b"], False)
+        assert count == 3
+        assert self._list_pngs(tmp_path) == ["x_0001_a.png", "x_0002_b.png", "x_0003.png"]
+
+    def test_save_suffix_follows_list_item_not_frame(self, tmp_path):
+        # 批量张量算一项，其中的每帧共用同一个后缀
+        images = [self._img(batch=2), self._img()]
+        (count,) = self.NODE().save(images, str(tmp_path), "x", ["p", "q"], False)
+        assert count == 3
+        assert self._list_pngs(tmp_path) == ["x_0001_p.png", "x_0002_p.png", "x_0003_q.png"]
+
+    def test_save_prefix_list_matches_each_image(self, tmp_path):
+        images = [self._img(), self._img(), self._img()]
+        (count,) = self.NODE().save(images, str(tmp_path), ["a", "b", "c"], "", False)
+        assert count == 3
+        assert self._list_pngs(tmp_path) == ["a_0001.png", "b_0002.png", "c_0003.png"]
+
+    def test_save_prefix_and_suffix_lists_combined(self, tmp_path):
+        # 前缀和后缀都是列表时，同一次保存里两者按各自的序号对应
+        images = [self._img(), self._img()]
+        (count,) = self.NODE().save(images, str(tmp_path), ["a", "b"], ["x", "y"], False)
+        assert count == 2
+        assert self._list_pngs(tmp_path) == ["a_0001_x.png", "b_0002_y.png"]
+
     def test_save_index_starts_at_one_and_is_zero_padded(self, tmp_path):
         (count,) = self.NODE().save([self._img()], str(tmp_path), "p", "", False)
         assert count == 1

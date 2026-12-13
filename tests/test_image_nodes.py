@@ -18,6 +18,8 @@ from csimpletools_nodes.image_nodes import (
     CSimpleImageListUnpack,
     CSimpleImageSave,
     _build_filename,
+    _build_stem,
+    _build_unindexed_filename,
     _next_unique_path,
     _split_frames,
 )
@@ -226,13 +228,30 @@ class TestCSimpleImageListSave:
         assert self.NODE.OUTPUT_NODE is True
 
     def test_input_types_structure(self):
+        expected = {
+            "images",
+            "directory",
+            "filename_prefix",
+            "filename_suffix",
+            "clean_before_save",
+            "use_index",
+            "overwrite",
+        }
         required = self.NODE.INPUT_TYPES()["required"]
-        assert {"images", "directory", "filename_prefix", "filename_suffix", "clean_before_save"} <= set(required)
+        assert expected <= set(required)
         assert required["images"] == ("IMAGE",)
         assert required["directory"][0] == "STRING"
         assert required["filename_prefix"][0] == "STRING"
         assert required["filename_suffix"][0] == "STRING"
         assert required["clean_before_save"][0] == "BOOLEAN"
+        assert required["use_index"] == ("BOOLEAN", {"default": True})
+        assert required["overwrite"] == ("BOOLEAN", {"default": False})
+
+    def test_use_index_and_overwrite_are_the_last_inputs(self):
+        # 新 widget 必须排在最后：ComfyUI 按 widget 顺序存取工作流里的值，
+        # 插到中间会让旧工作流的 clean_before_save 错位。
+        required = self.NODE.INPUT_TYPES()["required"]
+        assert list(required)[-2:] == ["use_index", "overwrite"]
 
     def test_is_changed_forces_rerun(self):
         import math
@@ -390,6 +409,135 @@ class TestCSimpleImageListSave:
         (count,) = self.NODE().save([self._img()], str(tmp_path), "frame", "", False)
         assert count == 1
         assert self._list_pngs(tmp_path) == ["frame_0001.png", "frame_0002.png", "frame_0003.png"]
+
+    # -- use_index ----------------------------------------------------------
+    def test_save_without_index_drops_index_from_filename(self, tmp_path):
+        # use_index 关闭：文件名不带序号
+        (count,) = self.NODE().save([self._img()], str(tmp_path), "img", "", False, False)
+        assert count == 1
+        assert self._list_pngs(tmp_path) == ["img.png"]
+
+    def test_save_without_index_keeps_suffix(self, tmp_path):
+        (count,) = self.NODE().save([self._img()], str(tmp_path), "img", "final", False, False)
+        assert count == 1
+        assert self._list_pngs(tmp_path) == ["img_final.png"]
+
+    def test_save_without_index_prefix_list_keeps_distinct_names(self, tmp_path):
+        # 每项各有前缀时不需要序号：直接得到 a.png / b.png / c.png
+        images = [self._img(), self._img(), self._img()]
+        (count,) = self.NODE().save(images, str(tmp_path), ["a", "b", "c"], "", False, False)
+        assert count == 3
+        assert self._list_pngs(tmp_path) == ["a.png", "b.png", "c.png"]
+
+    def test_save_with_index_leaves_unindexed_file_alone(self, tmp_path):
+        # 默认开启序号时行为不变：img.png 已存在也不受影响，仍存为 img_0001.png
+        (tmp_path / "img.png").write_bytes(b"")
+        (count,) = self.NODE().save([self._img()], str(tmp_path), "img", "", False)
+        assert count == 1
+        assert self._list_pngs(tmp_path) == ["img.png", "img_0001.png"]
+
+    # -- overwrite ----------------------------------------------------------
+    def test_save_without_index_appends_index_when_file_exists(self, tmp_path):
+        # 不覆盖 + 不带序号：img.png 已存在，则在整个文件名最后加 4 位序号，原文件保留
+        (tmp_path / "img.png").write_bytes(b"old")
+        (count,) = self.NODE().save([self._img()], str(tmp_path), "img", "", False, False, False)
+        assert count == 1
+        assert (tmp_path / "img.png").read_bytes() == b"old"
+        assert self._list_pngs(tmp_path) == ["img.png", "img_0001.png"]
+
+    def test_save_without_index_appends_index_after_suffix(self, tmp_path):
+        # 序号加在整个文件名最后，即 suffix 之后：img_final_0001.png
+        (tmp_path / "img_final.png").write_bytes(b"")
+        (count,) = self.NODE().save([self._img()], str(tmp_path), "img", "final", False, False, False)
+        assert count == 1
+        assert self._list_pngs(tmp_path) == ["img_final.png", "img_final_0001.png"]
+
+    def test_save_without_index_appended_index_skips_taken(self, tmp_path):
+        (tmp_path / "img.png").write_bytes(b"")
+        (tmp_path / "img_0001.png").write_bytes(b"")
+        (count,) = self.NODE().save([self._img()], str(tmp_path), "img", "", False, False, False)
+        assert count == 1
+        assert self._list_pngs(tmp_path) == ["img.png", "img_0001.png", "img_0002.png"]
+
+    def test_save_without_index_same_name_images_get_sequential_names(self, tmp_path):
+        # 同一批里同名的图依次得到 img.png / img_0001.png / img_0002.png，互不覆盖
+        images = [self._img(), self._img(), self._img()]
+        (count,) = self.NODE().save(images, str(tmp_path), "img", "", False, False, False)
+        assert count == 3
+        assert self._list_pngs(tmp_path) == ["img.png", "img_0001.png", "img_0002.png"]
+
+    def test_overwrite_without_index_replaces_existing_file(self, tmp_path):
+        # overwrite 打开：img.png 已存在则直接覆盖
+        stale = tmp_path / "img.png"
+        stale.write_bytes(b"stale")
+        (count,) = self.NODE().save([self._img()], str(tmp_path), "img", "", False, False, True)
+        assert count == 1
+        assert self._list_pngs(tmp_path) == ["img.png"]
+        assert stale.read_bytes() != b"stale"
+
+    def test_overwrite_without_index_same_name_images_overwrite_each_other(self, tmp_path):
+        # 同一批里前缀/后缀相同的图会互相覆盖，只剩最后一张；count 仍按保存次数计
+        (count,) = self.NODE().save([self._img(), self._img()], str(tmp_path), "img", "", False, False, True)
+        assert count == 2
+        assert self._list_pngs(tmp_path) == ["img.png"]
+
+    def test_overwrite_with_index_replaces_existing_file(self, tmp_path):
+        # overwrite 打开：img_0001.png 已存在则覆盖它，而不是顺延到 img_0002.png
+        stale = tmp_path / "img_0001.png"
+        stale.write_bytes(b"stale")
+        (count,) = self.NODE().save([self._img(), self._img()], str(tmp_path), "img", "", False, True, True)
+        assert count == 2
+        assert self._list_pngs(tmp_path) == ["img_0001.png", "img_0002.png"]
+        assert stale.read_bytes() != b"stale"
+
+    def test_no_overwrite_with_index_keeps_incrementing(self, tmp_path):
+        # overwrite 关闭（默认）：带序号时仍是原来的顺延行为
+        (tmp_path / "img_0001.png").write_bytes(b"old")
+        (count,) = self.NODE().save([self._img()], str(tmp_path), "img", "", False, True, False)
+        assert count == 1
+        assert (tmp_path / "img_0001.png").read_bytes() == b"old"
+        assert self._list_pngs(tmp_path) == ["img_0001.png", "img_0002.png"]
+
+    def test_save_accepts_list_wrapped_boolean_inputs(self, tmp_path):
+        # INPUT_IS_LIST 下布尔输入以列表形式到达
+        (tmp_path / "img.png").write_bytes(b"")
+        (count,) = self.NODE().save([self._img()], [str(tmp_path)], ["img"], [""], [False], [False], [True])
+        assert count == 1
+        assert self._list_pngs(tmp_path) == ["img.png"]
+
+    def test_target_path_overwrite_without_index_keeps_index(self, tmp_path):
+        node = self.NODE()
+        path, idx = node._target_path(str(tmp_path), "p", "final", False, True, 7)
+        assert path == str(tmp_path / "p_final.png")
+        assert idx == 7
+
+    def test_target_path_overwrite_with_index_counts_up(self, tmp_path):
+        (tmp_path / "p_0008_final.png").write_bytes(b"")
+        node = self.NODE()
+        path, idx = node._target_path(str(tmp_path), "p", "final", True, True, 7)
+        # 已存在也照用，由调用方覆盖
+        assert path == str(tmp_path / "p_0008_final.png")
+        assert idx == 8
+
+    def test_target_path_without_index_uses_unindexed_name_when_free(self, tmp_path):
+        node = self.NODE()
+        path, idx = node._target_path(str(tmp_path), "p", "final", False, False, 0)
+        assert path == str(tmp_path / "p_final.png")
+        assert idx == 0
+
+    def test_target_path_without_index_appends_index_when_taken(self, tmp_path):
+        (tmp_path / "p_final.png").write_bytes(b"")
+        node = self.NODE()
+        path, idx = node._target_path(str(tmp_path), "p", "final", False, False, 0)
+        assert path == str(tmp_path / "p_final_0001.png")
+        assert idx == 1
+
+    def test_target_path_with_index_finds_next_free(self, tmp_path):
+        (tmp_path / "p_0008_final.png").write_bytes(b"")
+        node = self.NODE()
+        path, idx = node._target_path(str(tmp_path), "p", "final", True, False, 7)
+        assert path == str(tmp_path / "p_0009_final.png")
+        assert idx == 9
 
     # -- clean_before_save --------------------------------------------------
     def test_clean_before_save_removes_stale_files(self, tmp_path):
@@ -845,6 +993,15 @@ class TestSaveHelpers:
         # both save nodes name files with the same 4-digit index
         assert _build_filename("img", 1, "") == "img_0001.png"
         assert _build_filename("img", 1, "final") == "img_0001_final.png"
+
+    def test_build_unindexed_filename(self):
+        # 不带序号的文件名：suffix 为空时没有多余的下划线
+        assert _build_unindexed_filename("img", "") == "img.png"
+        assert _build_unindexed_filename("img", "final") == "img_final.png"
+
+    def test_build_stem(self):
+        assert _build_stem("img", "") == "img"
+        assert _build_stem("img", "final") == "img_final"
 
     def test_split_frames_batch(self):
         frames = _split_frames(self._img(batch=3))

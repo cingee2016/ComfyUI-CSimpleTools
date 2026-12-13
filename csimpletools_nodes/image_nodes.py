@@ -160,6 +160,17 @@ class CSimpleImageListSave:
     ``_`` is dropped when ``suffix`` is empty), creating the directory if it
     doesn't exist. Returns the number of images saved as ``count``.
 
+    ``use_index`` (on by default) controls that ``_{index:04d}`` part.
+    Switched off, files are written as ``{prefix}[_{suffix}].png``.
+
+    ``overwrite`` (off by default) decides what happens when the file already
+    exists. On: it is replaced — with ``use_index`` on the index still counts
+    up within a run (from 1 on every run); with ``use_index`` off images that
+    share a prefix/suffix within a run overwrite each other. Off: a free name
+    is used instead — with ``use_index`` on the index is incremented, with
+    ``use_index`` off a 4-digit ``_{index:04d}`` is appended to the end of the
+    whole file name (``{prefix}[_{suffix}]_{index:04d}.png``).
+
     When ``clean_before_save`` is enabled, every existing file directly inside
     ``directory`` is deleted before saving (non-recursively; subdirectories are
     preserved). This avoids stale files from a previous, larger run lingering
@@ -187,11 +198,23 @@ class CSimpleImageListSave:
                 "filename_prefix": ("STRING", {"default": "image", "multiline": False}),
                 "filename_suffix": ("STRING", {"default": "", "multiline": False}),
                 "clean_before_save": ("BOOLEAN", {"default": False}),
+                # 放在最后：ComfyUI 按 widget 顺序存取工作流里的值，插到中间会让旧工作流错位。
+                "use_index": ("BOOLEAN", {"default": True}),
+                "overwrite": ("BOOLEAN", {"default": False}),
             },
         }
 
     @classmethod
-    def IS_CHANGED(cls, images, directory, filename_prefix, filename_suffix, clean_before_save):  # noqa: ANN001, ANN206
+    def IS_CHANGED(  # noqa: ANN001, ANN206
+        cls,
+        images,
+        directory,
+        filename_prefix,
+        filename_suffix,
+        clean_before_save,
+        use_index=True,
+        overwrite=False,
+    ):
         # always re-execute (re-save) regardless of cached outputs
         return float("NaN")
 
@@ -251,7 +274,42 @@ class CSimpleImageListSave:
             return self._unwrap(name_part)
         return name_part[item_index] if item_index < len(name_part) else ""
 
-    def _save(self, images, directory, filename_prefix, filename_suffix, clean_before_save):  # noqa: ANN001, ANN202
+    def _target_path(self, directory, prefix, suffix, use_index, overwrite, last_index):  # noqa: ANN001, ANN202
+        """返回下一张图的保存路径 ``(path, index)``。
+
+        ``overwrite`` 为真：直接用当前名字，文件已存在就覆盖。``use_index``
+        开启时序号仍逐张递增；关闭时同名的图会互相覆盖，``index`` 原样返回。
+
+        ``overwrite`` 为假：文件已存在就换一个不冲突的名字。``use_index``
+        开启时递增 ``_{index:04d}``；关闭时先试不带序号的名字，冲突后才在
+        整个文件名最后加 4 位序号（``{prefix}[_{suffix}]_{index:04d}.png``）。
+
+        ``index`` 是本次调用内已用到的最大序号，初始为 0。
+        """
+        if overwrite:
+            if not use_index:
+                return os.path.join(directory, _build_unindexed_filename(prefix, suffix)), last_index
+            index = last_index + 1
+            return os.path.join(directory, _build_filename(prefix, index, suffix)), index
+        if use_index:
+            return _next_unique_path(directory, prefix, suffix, start_index=last_index + 1)
+        # 不带序号：本次调用还没加过序号且名字没被占用时，直接用不带序号的名字
+        stem = _build_stem(prefix, suffix)
+        unindexed = os.path.join(directory, _build_unindexed_filename(prefix, suffix))
+        if last_index == 0 and not os.path.exists(unindexed):
+            return unindexed, last_index
+        return _next_unique_path(directory, stem, "", start_index=last_index + 1)
+
+    def _save(  # noqa: ANN001, ANN202
+        self,
+        images,
+        directory,
+        filename_prefix,
+        filename_suffix,
+        clean_before_save,
+        use_index=True,
+        overwrite=False,
+    ):
         """Save images to ``directory`` and return the count written.
 
         ``images`` is kept as a list (the whole point of ``INPUT_IS_LIST``); the
@@ -263,13 +321,13 @@ class CSimpleImageListSave:
         raises) when the directory is empty, the image list is empty, or PIL is
         unavailable.
 
-        Files are saved with sequential indices starting from 1. If a file with
-        the generated name already exists, the index is incremented until a
-        non-existent filename is found, ensuring existing files are never
-        overwritten.
+        Naming and existing-file handling (``use_index`` / ``overwrite``) live
+        in :meth:`_target_path`.
         """
         directory = self._unwrap(directory)
         clean_before_save = self._unwrap(clean_before_save)
+        use_index = self._unwrap(use_index)
+        overwrite = self._unwrap(overwrite)
         if not directory:
             return 0
         os.makedirs(directory, exist_ok=True)
@@ -287,14 +345,25 @@ class CSimpleImageListSave:
             prefix = self._name_part_for(filename_prefix, item_index)
             suffix = self._name_part_for(filename_suffix, item_index)
             for tensor in self._normalise_images(item):
-                filepath, idx = _next_unique_path(directory, prefix, suffix, start_index=idx + 1)
+                filepath, idx = self._target_path(directory, prefix, suffix, use_index, overwrite, idx)
                 _tensor_to_pil(tensor).save(filepath)
                 saved += 1
         logger.info(f"Saved {saved} images to {directory}")
         return saved
 
-    def save(self, images, directory, filename_prefix, filename_suffix, clean_before_save):  # noqa: ANN001, ANN202
-        return (self._save(images, directory, filename_prefix, filename_suffix, clean_before_save),)
+    def save(  # noqa: ANN001, ANN202
+        self,
+        images,
+        directory,
+        filename_prefix,
+        filename_suffix,
+        clean_before_save,
+        use_index=True,
+        overwrite=False,
+    ):
+        return (
+            self._save(images, directory, filename_prefix, filename_suffix, clean_before_save, use_index, overwrite),
+        )
 
 
 def _build_filename(prefix, index, suffix, extension="png", index_width=4):
@@ -308,6 +377,20 @@ def _build_filename(prefix, index, suffix, extension="png", index_width=4):
     if suffix:
         core = f"{core}_{suffix}"
     return f"{core}.{extension}"
+
+
+def _build_stem(prefix, suffix):
+    """Return ``{prefix}[_{suffix}]`` — the name without any index or extension."""
+    return f"{prefix}_{suffix}" if suffix else prefix
+
+
+def _build_unindexed_filename(prefix, suffix, extension="png"):
+    """Build ``{prefix}[_{suffix}].png`` — no index.
+
+    Used by :class:`CSimpleImageListSave` when ``use_index`` is off; an empty
+    ``suffix`` leaves no trailing ``_``.
+    """
+    return f"{_build_stem(prefix, suffix)}.{extension}"
 
 
 def _split_frames(tensor):  # noqa: ANN001, ANN202 - pure seam
